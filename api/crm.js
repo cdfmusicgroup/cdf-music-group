@@ -3,6 +3,7 @@
 "use strict";
 
 const core = require("./_lib/crm-core");
+const gmail = require("./_lib/crm-gmail");
 
 const MAX_BODY = 64 * 1024;
 
@@ -29,7 +30,10 @@ async function readBody(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-const text = (v, max = 5000) => String(v == null ? "" : v).trim().slice(0, max);
+const text = (v, max = 5000) =>
+  String(v == null ? "" : v)
+    .trim()
+    .slice(0, max);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function loadDeal(id) {
@@ -50,6 +54,20 @@ async function dealView(d) {
   };
 }
 
+// Gmail state for this device. Sample data pretends to be connected and sends nothing.
+function gmailState(req) {
+  if (core.demoMode()) return { configured: true, connected: "sample@example.com", sample: true };
+  const c = gmail.connection(req);
+  return { configured: gmail.configured(), connected: c ? c.email || "your Gmail" : null };
+}
+
+// Research requests, with the names of the leads each one added.
+async function asksWithLeads() {
+  const [asks, deals] = await Promise.all([core.listAsks(), core.listDeals()]);
+  const byId = new Map(deals.map((d) => [d.id, d]));
+  return asks.map((a) => ({ ...a, leads: a.leads.filter((id) => byId.has(id)).map((id) => ({ id, name: byId.get(id).name })) }));
+}
+
 // Deals Jason is working, without research suggestions waiting for his pick.
 async function workingDeals() {
   const [deals, stage] = await Promise.all([core.listDeals(), core.suggestedStageId()]);
@@ -60,8 +78,7 @@ module.exports = async function handler(req, res) {
   const url = new URL(req.url, "http://local");
   const op = url.searchParams.get("op") || "";
   try {
-    if (req.method === "POST" && !String(req.headers["content-type"] || "").includes("application/json"))
-      throw core.httpError(415, "Send JSON.");
+    if (req.method === "POST" && !String(req.headers["content-type"] || "").includes("application/json")) throw core.httpError(415, "Send JSON.");
 
     // Open ops
     if (op === "me") {
@@ -69,6 +86,7 @@ module.exports = async function handler(req, res) {
         signedIn: core.signedIn(req),
         configured: core.configured() || core.previewDemo(),
         demo: core.demoMode(),
+        gmail: gmailState(req),
       });
     }
     if (op === "login" && req.method === "POST") {
@@ -84,6 +102,15 @@ module.exports = async function handler(req, res) {
     if (!core.signedIn(req)) return send(res, 401, { error: "Sign in first." });
 
     if (req.method === "GET") {
+      if (op === "gmail-connect") {
+        const start = gmail.startUrl(req);
+        res.statusCode = 302;
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Set-Cookie", start.cookie);
+        res.setHeader("Location", start.url);
+        return res.end();
+      }
+      if (op === "asks") return send(res, 200, { asks: await asksWithLeads() });
       if (op === "today") {
         const [deals, tasks] = await Promise.all([workingDeals(), core.openTasks()]);
         return send(res, 200, { items: core.buildToday(deals.working, tasks) });
@@ -116,7 +143,14 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method !== "POST") throw core.httpError(405, "Not allowed.");
+    if (op === "gmail-disconnect") return send(res, 200, { ok: true }, { "Set-Cookie": gmail.disconnectCookie() });
     const body = await readBody(req);
+    if (op === "ask") {
+      const ask = String(body.text == null ? "" : body.text).trim().slice(0, 1500);
+      if (ask.length < 8) throw core.httpError(400, "Say a bit more about what to research.");
+      await core.addAsk(ask);
+      return send(res, 200, { asks: await asksWithLeads() });
+    }
     const id = text(body.dealId, 40);
     const d = await loadDeal(id);
     const contactIds = d.contacts.map((c) => c.id);
@@ -152,22 +186,39 @@ module.exports = async function handler(req, res) {
     } else if (op === "add" || op === "skip") {
       if (!isSuggestion) throw core.httpError(400, "That one is already in your deals.");
       await core.updateDeal(id, op === "add" ? core.movedIn(d, false) : core.skipped(d));
-    } else if (op === "sent") {
-      // Jason sent this himself in Gmail. Log it and set the next follow up.
-      await closeDueTasks();
+    } else if (op === "sent" || op === "send") {
       const to = text(body.to, 320);
-      if (isSuggestion) {
-        if (!contactIds.length && /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(to)) {
-          try {
-            contactIds.push(await core.attachContact(id, to, text(body.name, 120)));
-          } catch (e) {
-            console.error("crm: could not add contact", e.message);
-          }
-        }
-        await core.updateDeal(id, core.movedIn(d, true));
+      const subject = text(body.subject, 300);
+      const message = String(body.body == null ? "" : body.body).slice(0, 20000);
+      if (op === "send") {
+        // Jason pressed Send: mail exactly what's on screen to the one address shown.
+        if (!body.confirmed) throw core.httpError(400, "Press Send again to confirm.");
+        const g = gmailState(req);
+        if (!g.connected) throw core.httpError(409, "Connect Gmail first.");
+        if (!g.sample) await gmail.send(gmail.connection(req), to, subject, message);
+        else gmail.checkMessage(to, subject, message); // same checks, nothing sent
       }
-      await core.logSentEmail(id, contactIds, to, text(body.subject, 300), text(body.body, 20000));
-      await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + 7 * core.DAY));
+      // Log it in HubSpot and set the next follow up.
+      try {
+        await closeDueTasks();
+        if (isSuggestion) {
+          if (!contactIds.length && gmail.EMAIL_RE.test(to)) {
+            try {
+              contactIds.push(await core.attachContact(id, to, text(body.name, 120)));
+            } catch (e) {
+              console.error("crm: could not add contact", e.message);
+            }
+          }
+          await core.updateDeal(id, core.movedIn(d, true));
+        }
+        await core.logSentEmail(id, contactIds, to, subject, message);
+        await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + 7 * core.DAY));
+      } catch (e) {
+        if (op !== "send") throw e;
+        // The email already went out, so never report this as a failed send.
+        console.error("crm: sent but not logged", e.message);
+        return send(res, 200, { ...(await dealView(d)), warning: "Sent. HubSpot didn't log it, so it may show here again." });
+      }
     } else {
       throw core.httpError(404, "Unknown request.");
     }
@@ -175,6 +226,6 @@ module.exports = async function handler(req, res) {
   } catch (e) {
     const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
     if (status >= 500) console.error("crm", op, e);
-    return send(res, status, { error: status === 500 ? "Something went wrong on the server." : e.message });
+    return send(res, status, { error: status === 500 ? "Something went wrong on the server." : e.message, reconnect: Boolean(e.reconnect) });
   }
 };

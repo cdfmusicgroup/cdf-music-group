@@ -461,6 +461,50 @@ async function attachContact(dealId, email, name) {
   return String(id);
 }
 
+
+// ---------- research requests ("Ask Claude" box) ----------
+// Each ask is a HubSpot task, not tied to any deal, so it never shows on the Deals list.
+//   Subject: "CRM ask: <first words>"     Body: the full ask
+//   Status:  NOT_STARTED = queued, IN_PROGRESS = being researched, COMPLETED = answered
+// A research run answers by adding Suggested deals (with a "Request: <task id>" line)
+// and then completing the task with this added to the end of its body:
+//   Answer: one or two sentences
+//   Leads: <deal id>, <deal id>
+const ASK_PREFIX = "CRM ask:";
+function parseAsk(t) {
+  const p = t.properties || {};
+  const body = strip(p.hs_task_body || "");
+  const at = body.search(/\n\s*Answer:/i);
+  const ask = (at >= 0 ? body.slice(0, at) : body).trim() || String(p.hs_task_subject || "").slice(ASK_PREFIX.length).trim();
+  const tail = at >= 0 ? body.slice(at) : "";
+  const answer = ((/Answer:\s*([\s\S]*?)(?:\n\s*Leads:|$)/i.exec(tail) || [])[1] || "").trim();
+  const leads = ((/Leads:\s*(.*)/i.exec(tail) || [])[1] || "").split(/[\s,]+/).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 30);
+  const status = p.hs_task_status === "COMPLETED" ? "done" : p.hs_task_status === "IN_PROGRESS" ? "working" : "queued";
+  return { id: String(t.id), ask, status, answer, leads, at: p.hs_createdate || p.hs_timestamp || null };
+}
+async function listAsks() {
+  if (demoMode()) return demo.asks().map(parseAsk);
+  const r = await hs("/crm/v3/objects/tasks/search", {
+    method: "POST",
+    body: JSON.stringify({
+      properties: ["hs_task_subject", "hs_task_body", "hs_task_status", "hs_createdate", "hs_timestamp"],
+      sorts: [{ propertyName: "hs_createdate", direction: "DESCENDING" }],
+      limit: 100,
+    }),
+  });
+  return r.results.filter((t) => String((t.properties || {}).hs_task_subject || "").startsWith(ASK_PREFIX)).slice(0, 15).map(parseAsk);
+}
+async function addAsk(text) {
+  const subject = (ASK_PREFIX + " " + text.replace(/\s+/g, " ")).slice(0, 120);
+  if (demoMode()) return demo.addAsk(subject, text);
+  await hs("/crm/v3/objects/tasks", {
+    method: "POST",
+    body: JSON.stringify({
+      properties: { hs_timestamp: new Date().toISOString(), hs_task_subject: subject, hs_task_body: text, hs_task_status: "NOT_STARTED", hs_task_type: "TODO" },
+    }),
+  });
+}
+
 // ---------- who to contact next ----------
 const QUIET_DAYS = 14;
 const MAX_ITEMS = 15;
@@ -638,4 +682,7 @@ module.exports = {
   movedIn,
   skipped,
   attachContact,
+  listAsks,
+  addAsk,
+  parseAsk,
 };

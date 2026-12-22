@@ -65,7 +65,7 @@ const SUGGESTED = "demo-suggested";
 store.push(
   {
     id: "2001", name: "The Sample Lanterns", stageId: SUGGESTED, kind: "Artist", created: ago(1),
-    description: "Suggestion: Nearby artist\nWhy: Four piece folk band on a club run through the Midwest, with a free night after Rockford.\nPlaying: Example Hall in Rockford IL on Feb 12 (40 miles)\nSound: harmony heavy indie folk\nContact: Jo Example, booking@example.com\nHook: Your live take of the new single is great.\nLinks: https://example.com/lanterns",
+    description: "Suggestion: Nearby artist\nWhy: Four piece folk band on a club run through the Midwest, with a free night after Rockford.\nPlaying: Example Hall in Rockford IL on Feb 12 (40 miles)\nSound: harmony heavy indie folk\nContact: Jo Example, booking@example.com\nHook: Your live take of the new single is great.\nLinks: https://example.com/lanterns https://www.instagram.com/example https://open.spotify.com/artist/example",
     lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
   },
   {
@@ -90,6 +90,13 @@ store.push(
   },
 );
 
+const askList = [
+  {
+    id: "a2", properties: { hs_task_subject: "CRM ask: Who is playing Example Hall in March?", hs_task_status: "COMPLETED", hs_createdate: ago(2),
+      hs_task_body: "Who is playing Example Hall in March with a free night nearby?\n\nAnswer: Two touring acts have open nights near Shannon.\nLeads: 2001, 2002" },
+  },
+];
+
 const tasks = [{ id: "t1", subject: "Check back on the session date", due: ago(1), dealIds: ["1006"], done: false }];
 
 function parse(text) {
@@ -111,6 +118,10 @@ function find(id) {
 
 module.exports = {
   SUGGESTED,
+  asks: () => askList.slice().reverse(),
+  addAsk(subject, text) {
+    askList.push({ id: "a" + Date.now(), properties: { hs_task_subject: subject, hs_task_body: text, hs_task_status: "NOT_STARTED", hs_createdate: new Date().toISOString() } });
+  },
   attachContact(id, email, name) {
     const r = find(id);
     const [firstName, ...last] = String(name || "").split(/\s+/).filter(Boolean);
