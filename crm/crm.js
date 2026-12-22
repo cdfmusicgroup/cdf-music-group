@@ -18,6 +18,7 @@
     { key: "deals", label: "Deals", title: "Current deals" },
     { key: "prospects", label: "Prospects", title: "New prospects" },
     { key: "nearby", label: "Nearby", title: "Artists near you" },
+    { key: "ask", label: "Ask", title: "Ask Claude" },
   ];
 
   // How many people were handled today, kept on this phone only, for the level meter.
@@ -107,7 +108,7 @@
   function tabs() {
     return '<nav class="tabs" aria-label="Lists">' + TABS.map(function (x) {
       var n = counts[x.key];
-      var fresh = x.key !== "deals" && n > 0;
+      var fresh = (x.key === "prospects" || x.key === "nearby") && n > 0;
       return '<a href="#' + (x.key === "deals" ? "" : x.key) + '"' + (x.key === tab ? ' class="on" aria-current="page"' : "") + ">" +
         esc(x.label) + (n ? ' <b class="' + (fresh ? "new" : "") + '">' + n + "</b>" : "") + "</a>";
     }).join("") + "</nav>";
@@ -134,7 +135,45 @@
     if (li) setTimeout(function () { li.classList.add("out"); setTimeout(function () { li.remove(); }, 360); }, 250);
   }
 
+  // Ask Claude: research requests saved in HubSpot and answered by the research run.
+  var STATUS = { queued: "Queued", working: "Researching", done: "Done" };
+  function askRow(a) {
+    return '<li class="ask" data-id="' + esc(a.id) + '"><p class="q">' + esc(a.ask) + '</p><p class="why"><span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
+      (a.answer ? " " + esc(a.answer) : a.status === "queued" ? " Waiting for the next research run." : "") + "</p>" +
+      (a.leads.length ? '<p class="leads">' + a.leads.map(function (l) { return '<a href="#' + encodeURIComponent(l.id) + '">' + esc(shortName(l.name)) + "</a>"; }).join("") + "</p>" : "") + "</li>";
+  }
+  function askTab() {
+    if (app.getAttribute("data-tab") !== tab) {
+      show(tabs() + "<h1>Ask Claude</h1>" +
+        '<p class="sub">Ask for research. New leads land in Prospects and Nearby.</p>' +
+        '<form id="askf"><label for="askq" class="sr">What should I research?</label>' +
+        '<textarea id="askq" rows="3" maxlength="1500" placeholder="Find artists playing The Venue from March to July 2027 with open dates nearby"></textarea>' +
+        '<button class="btn" type="submit">Ask</button></form><ul class="list asks" id="asks"><li class="why">Loading…</li></ul>');
+      app.setAttribute("data-tab", tab);
+      var f = document.getElementById("askf");
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var q = document.getElementById("askq"), b = f.querySelector("button");
+        if (q.value.trim().length < 8) { toast("Say a bit more about what to research"); return; }
+        b.disabled = true;
+        api("ask", { body: { text: q.value } }).then(function (out) {
+          b.disabled = false; q.value = "";
+          toast("Queued. It's on the research list.");
+          drawAsks(out.asks, true);
+        }).catch(function (e) { b.disabled = false; if (e.message !== "signed out") toast(e.message); });
+      };
+    }
+    api("asks").then(function (out) { drawAsks(out.asks); }).catch(failed);
+  }
+  function drawAsks(asks, fresh) {
+    var ul = document.getElementById("asks");
+    if (!ul) return;
+    ul.innerHTML = asks.length ? asks.map(askRow).join("") : '<li class="why">Nothing asked yet.</li>';
+    if (fresh && ul.firstChild && ul.firstChild.classList) ul.firstChild.classList.add("enter");
+  }
+
   function list() {
+    if (tab === "ask") return askTab();
     if (app.getAttribute("data-tab") !== tab) show(tabs() + "<h1>" + esc(title()) + '</h1><p class="sub">Loading…</p>');
     app.setAttribute("data-tab", tab);
     var sugg = api("suggestions").catch(function (e) { if (e.message === "signed out") throw e; return { ready: false, prospects: [], nearby: [], error: true }; });
@@ -192,7 +231,15 @@
       ? "googlegmail:///co?to=" + q(to) + "&subject=" + q(subject) + "&body=" + q(body)
       : "https://mail.google.com/mail/?view=cm&fs=1&to=" + q(to) + "&su=" + q(subject) + "&body=" + q(body);
   }
-  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; } }
+  var SITES = { "instagram.com": "Instagram", "open.spotify.com": "Spotify", "spotify.com": "Spotify", "youtube.com": "YouTube", "youtu.be": "YouTube",
+    "bandcamp.com": "Bandcamp", "tiktok.com": "TikTok", "facebook.com": "Facebook", "soundcloud.com": "SoundCloud", "linktr.ee": "Linktree" };
+  function host(u) {
+    try {
+      var h = new URL(u).hostname.replace(/^(www|m)\./, "");
+      return SITES[h] || (/\.bandcamp\.com$/.test(h) ? "Bandcamp" : h);
+    } catch (e) { return u; }
+  }
+  function linkRank(u) { var n = host(u); return n === "Instagram" ? 0 : n === "Spotify" ? 1 : 2; }
   function backLink() {
     var x = TABS.filter(function (x) { return x.key === tab; })[0];
     return '<a class="back" href="#' + (tab === "deals" ? "" : tab) + '">‹ ' + esc(x.label) + "</a>";
@@ -221,7 +268,7 @@
         top += '<p class="meta">' + (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.section === "nearby" ? " near you" : " prospect") + "</p>" +
           (s.why ? '<p class="lede">' + esc(s.why) + "</p>" : "") +
           (facts.length ? '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "") +
-          (s.links.length ? '<p class="links">' + s.links.map(function (u) {
+          (s.links.length ? '<p class="links">' + s.links.slice().sort(function (a, b) { return linkRank(a) - linkRank(b); }).map(function (u) {
             return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(host(u)) + " ↗</a>";
           }).join("") + "</p>" : "");
       } else {
@@ -341,7 +388,7 @@
       history.replaceState(null, "", location.pathname);
       return api("me").then(function (me) { gm = me.gmail || gm; tab = "deals"; list(); }).catch(failed);
     }
-    if (!h || h === "deals" || h === "prospects" || h === "nearby") {
+    if (!h || h === "deals" || h === "prospects" || h === "nearby" || h === "ask") {
       tab = h || "deals";
       return list();
     }

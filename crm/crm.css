@@ -93,3 +93,21 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .btn.armed{background:#E82424}
 .from{color:var(--muted);font-size:14px;text-align:center;margin:8px 0 0}
 a.link{text-decoration:none}
+
+/* four tabs fit a phone */
+.tabs{gap:4px}
+.tabs a{font-size:14px;padding:0 4px;min-width:0;gap:4px}
+.tabs b{min-width:18px;height:18px;font-size:12px;padding:0 5px}
+
+/* Ask Claude */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#askq{min-height:96px}
+.asks{margin-top:28px}
+.ask{padding:16px 0;border-bottom:1px solid var(--line)}
+.ask .q{margin:0 0 6px;font-weight:500}
+.ask .why{margin:0}
+.chip{display:inline-block;font-size:13px;font-weight:500;border-radius:999px;padding:2px 10px;margin-right:6px;background:#262626;color:var(--ink)}
+.chip.working{background:#9B5CFF;color:#0A0A0A}
+.chip.done{background:#2D8FFF;color:#0A0A0A}
+.leads{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.leads a{font-size:14px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}

@@ -61,6 +61,13 @@ function gmailState(req) {
   return { configured: gmail.configured(), connected: c ? c.email || "your Gmail" : null };
 }
 
+// Research requests, with the names of the leads each one added.
+async function asksWithLeads() {
+  const [asks, deals] = await Promise.all([core.listAsks(), core.listDeals()]);
+  const byId = new Map(deals.map((d) => [d.id, d]));
+  return asks.map((a) => ({ ...a, leads: a.leads.filter((id) => byId.has(id)).map((id) => ({ id, name: byId.get(id).name })) }));
+}
+
 // Deals Jason is working, without research suggestions waiting for his pick.
 async function workingDeals() {
   const [deals, stage] = await Promise.all([core.listDeals(), core.suggestedStageId()]);
@@ -103,6 +110,7 @@ module.exports = async function handler(req, res) {
         res.setHeader("Location", start.url);
         return res.end();
       }
+      if (op === "asks") return send(res, 200, { asks: await asksWithLeads() });
       if (op === "today") {
         const [deals, tasks] = await Promise.all([workingDeals(), core.openTasks()]);
         return send(res, 200, { items: core.buildToday(deals.working, tasks) });
@@ -137,6 +145,12 @@ module.exports = async function handler(req, res) {
     if (req.method !== "POST") throw core.httpError(405, "Not allowed.");
     if (op === "gmail-disconnect") return send(res, 200, { ok: true }, { "Set-Cookie": gmail.disconnectCookie() });
     const body = await readBody(req);
+    if (op === "ask") {
+      const ask = String(body.text == null ? "" : body.text).trim().slice(0, 1500);
+      if (ask.length < 8) throw core.httpError(400, "Say a bit more about what to research.");
+      await core.addAsk(ask);
+      return send(res, 200, { asks: await asksWithLeads() });
+    }
     const id = text(body.dealId, 40);
     const d = await loadDeal(id);
     const contactIds = d.contacts.map((c) => c.id);
