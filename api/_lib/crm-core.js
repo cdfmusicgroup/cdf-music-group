@@ -572,7 +572,7 @@ function act(name) {
 function draftsFor(d, research) {
   const first = (d.contacts[0] && d.contacts[0].firstName) || (research && research.contactName.split(" ")[0]) || "there";
   const hi = `Hi ${first},`;
-  const sign = "Jason\nCDF Music Group";
+  const sign = "Jason"; // the full signature is added when it goes out
   if (research) return suggestionDrafts(d, research, hi, sign);
   if (d.deal.kind === "Sponsor") {
     const brand = act(d.deal.name);

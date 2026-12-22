@@ -119,23 +119,39 @@ const EMAIL_RE = /^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[a-z]{2,}$/i;
 function header(v) {
   return /^[\x20-\x7e]*$/.test(v) ? v : "=?UTF-8?B?" + Buffer.from(v, "utf8").toString("base64") + "?=";
 }
-// A plain text email, built so nothing in the fields can add headers or recipients.
+// The email: his text plus his signature, as plain text and HTML in one message.
+// Built so nothing in the fields can add headers or recipients.
 function checkMessage(to, subject, body) {
   if (!EMAIL_RE.test(to)) throw httpError(400, "That email address doesn't look right.");
   if (/[\r\n]/.test(subject)) throw httpError(400, "The subject can't have line breaks.");
   if (!subject.trim() || !body.trim()) throw httpError(400, "Add a subject and a message first.");
 }
+function b64lines(text) {
+  return Buffer.from(text.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/.{76}/g, "$&\r\n");
+}
 function buildMessage(from, to, subject, body) {
   checkMessage(to, subject, body);
+  const sig = require("./crm-signature");
+  const boundary = "cdf_" + crypto.randomBytes(12).toString("hex");
   const lines = [
     from ? `From: ${from}` : null,
     `To: ${to}`,
     `Subject: ${header(subject)}`,
     "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
     "",
-    Buffer.from(body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/.{76}/g, "$&\r\n"),
+    b64lines(body + "\n\n" + sig.signatureText()),
+    `--${boundary}`,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64lines(sig.messageHtml(body)),
+    `--${boundary}--`,
+    "",
   ].filter((l) => l !== null);
   return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
 }
