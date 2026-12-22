@@ -38,14 +38,22 @@ async function loadDeal(id) {
   return d;
 }
 
-function dealView(d) {
+async function dealView(d) {
   const sponsor = d.deal.kind === "Sponsor";
+  const suggestion = d.deal.stageId === (await core.suggestedStageId()) ? core.parseResearch(d.deal.description) : null;
   return {
     ...d,
-    stageName: sponsor ? core.sponsorGroup(d.deal.sponsorStage) : core.stageLabel(d.deal.stageId),
-    drafts: core.draftsFor(d),
+    suggestion,
+    stageName: suggestion ? "Suggestion" : sponsor ? core.sponsorGroup(d.deal.sponsorStage) : core.stageLabel(d.deal.stageId),
+    drafts: core.draftsFor(d, suggestion),
     hubspotUrl: core.hubspotDealUrl(d.deal.id),
   };
+}
+
+// Deals Jason is working, without research suggestions waiting for his pick.
+async function workingDeals() {
+  const [deals, stage] = await Promise.all([core.listDeals(), core.suggestedStageId()]);
+  return { all: deals, working: deals.filter((d) => d.stageId !== stage) };
 }
 
 module.exports = async function handler(req, res) {
@@ -77,11 +85,15 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "GET") {
       if (op === "today") {
-        const [deals, tasks] = await Promise.all([core.listDeals(), core.openTasks()]);
-        return send(res, 200, { items: core.buildToday(deals, tasks) });
+        const [deals, tasks] = await Promise.all([workingDeals(), core.openTasks()]);
+        return send(res, 200, { items: core.buildToday(deals.working, tasks) });
+      }
+      if (op === "suggestions") {
+        const deals = await workingDeals();
+        return send(res, 200, await core.listSuggestions(deals.all));
       }
       if (op === "deals") {
-        const deals = await core.listDeals();
+        const deals = (await workingDeals()).working;
         return send(res, 200, {
           deals: deals.map((d) => ({
             ...d,
@@ -95,7 +107,7 @@ module.exports = async function handler(req, res) {
       if (op === "deal") {
         const d = await loadDeal(text(url.searchParams.get("id"), 40));
         return send(res, 200, {
-          ...dealView(d),
+          ...(await dealView(d)),
           artistStages: core.ARTIST_STAGES,
           sponsorStages: core.SPONSOR_STAGES.map((s) => s.label),
         });
@@ -108,6 +120,7 @@ module.exports = async function handler(req, res) {
     const id = text(body.dealId, 40);
     const d = await loadDeal(id);
     const contactIds = d.contacts.map((c) => c.id);
+    const isSuggestion = d.deal.stageId === (await core.suggestedStageId());
     // Sending or snoozing handles whatever follow up was already due on this deal.
     const closeDueTasks = async () => {
       for (const t of d.timeline) if (t.type === "task" && !t.done && Date.parse(t.at) <= Date.now()) await core.completeTask(String(t.id));
@@ -136,15 +149,29 @@ module.exports = async function handler(req, res) {
         if (!core.ARTIST_STAGES.some((s) => s.id === stage)) throw core.httpError(400, "Unknown stage.");
         await core.updateDeal(id, { dealstage: stage });
       }
+    } else if (op === "add" || op === "skip") {
+      if (!isSuggestion) throw core.httpError(400, "That one is already in your deals.");
+      await core.updateDeal(id, op === "add" ? core.movedIn(d, false) : core.skipped(d));
     } else if (op === "sent") {
       // Jason sent this himself in Gmail. Log it and set the next follow up.
       await closeDueTasks();
-      await core.logSentEmail(id, contactIds, text(body.to, 320), text(body.subject, 300), text(body.body, 20000));
+      const to = text(body.to, 320);
+      if (isSuggestion) {
+        if (!contactIds.length && /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(to)) {
+          try {
+            contactIds.push(await core.attachContact(id, to, text(body.name, 120)));
+          } catch (e) {
+            console.error("crm: could not add contact", e.message);
+          }
+        }
+        await core.updateDeal(id, core.movedIn(d, true));
+      }
+      await core.logSentEmail(id, contactIds, to, text(body.subject, 300), text(body.body, 20000));
       await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + 7 * core.DAY));
     } else {
       throw core.httpError(404, "Unknown request.");
     }
-    return send(res, 200, dealView(await loadDeal(id)));
+    return send(res, 200, await dealView(await loadDeal(id)));
   } catch (e) {
     const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
     if (status >= 500) console.error("crm", op, e);

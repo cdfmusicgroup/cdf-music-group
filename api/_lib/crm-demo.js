@@ -60,6 +60,36 @@ const store = [
   },
 ];
 
+// Research suggestions waiting for a pick. Fictional too.
+const SUGGESTED = "demo-suggested";
+store.push(
+  {
+    id: "2001", name: "The Sample Lanterns", stageId: SUGGESTED, kind: "Artist", created: ago(1),
+    description: "Suggestion: Nearby artist\nWhy: Four piece folk band on a club run through the Midwest, with a free night after Rockford.\nPlaying: Example Hall in Rockford IL on Feb 12 (40 miles)\nSound: harmony heavy indie folk\nContact: Jo Example, booking@example.com\nHook: Your live take of the new single is great.\nLinks: https://example.com/lanterns",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2002", name: "Demo Delta", stageId: SUGGESTED, kind: "Artist", created: ago(1),
+    description: "Suggestion: Nearby artist\nWhy: Blues duo playing two Illinois dates on the same weekend.\nPlaying: Placeholder Tavern in Dubuque IA on Feb 20 (45 miles)\nSound: raw delta blues\nLinks: https://example.org/delta",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2003", name: "Example Audio Works", stageId: SUGGESTED, kind: "Sponsor", created: ago(2),
+    description: "Suggestion: Prospect\nWhy: Makes affordable interfaces for home studios and sponsors small creator series.\nContact: Partnerships team, partners@example.net\nLinks: https://example.net",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2004", name: "Sample Coffee Roasters", stageId: SUGGESTED, kind: "Sponsor", created: ago(2),
+    description: "Suggestion: Prospect\nWhy: Midwest roaster with a music themed blend and a history of backing local shows.\nLinks: https://example.com/coffee",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2005", name: "Placeholder Parade", stageId: SUGGESTED, kind: "Artist", created: ago(3),
+    description: "Suggestion: Prospect\nWhy: Rising alt country songwriter with a new record in March, not touring here yet.\nSound: alt country\nContact: Riley Test, riley@example.org",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+);
+
 const tasks = [{ id: "t1", subject: "Check back on the session date", due: ago(1), dealIds: ["1006"], done: false }];
 
 function parse(text) {
@@ -70,7 +100,7 @@ function plain(r) {
   return {
     id: r.id, name: r.name, stageId: r.stageId, kind: r.kind, description: r.description,
     sponsorStage: r.kind === "Sponsor" ? parse(r.description) : null,
-    lastContacted: r.lastContacted, lastActivity: r.lastActivity, closeDate: r.closeDate,
+    lastContacted: r.lastContacted, lastActivity: r.lastActivity, closeDate: r.closeDate, created: r.created || null,
   };
 }
 function find(id) {
@@ -80,6 +110,14 @@ function find(id) {
 }
 
 module.exports = {
+  SUGGESTED,
+  attachContact(id, email, name) {
+    const r = find(id);
+    const [firstName, ...last] = String(name || "").split(/\s+/).filter(Boolean);
+    const c = { id: "c" + Date.now(), firstName: firstName || "", lastName: last.join(" "), email, role: "" };
+    r.contacts.push(c);
+    return c.id;
+  },
   deals: () => store.map(plain),
   openTasks: () => tasks.filter((t) => !t.done),
   detail(id) {
