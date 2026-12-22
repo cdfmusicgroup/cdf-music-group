@@ -111,3 +111,12 @@ a.link{text-decoration:none}
 .chip.done{background:#2D8FFF;color:#0A0A0A}
 .leads{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
 .leads a{font-size:14px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+
+/* signature preview */
+.siglabel{color:var(--muted);font-size:14px;margin:18px 0 6px}
+.sig{border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--muted)}
+.sig b{display:block;color:var(--ink);font-weight:500;font-size:15px}
+.sig span{display:block}
+.sig .gap{margin-top:8px}
+.check{display:flex;align-items:center;gap:8px;justify-content:center;color:var(--muted);font-size:14px;margin:12px 0 0}
+.check input{width:18px;height:18px;margin:0;accent-color:#1F6FE0}

@@ -9,6 +9,16 @@
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   var demo = false;
   var gm = { configured: false, connected: null }; // Gmail sending on this device
+  var sig = null; // Jason's email signature, from the server
+  // Whether Open in Gmail adds the signature to the text (Gmail may add its own).
+  function sigInGmail() { try { return localStorage.getItem("cdf-crm-sig-gmail") !== "off"; } catch (e) { return true; } }
+  function setSigInGmail(on) { try { localStorage.setItem("cdf-crm-sig-gmail", on ? "on" : "off"); } catch (e) {} }
+  function sigCard() {
+    if (!sig) return "";
+    return '<div class="sig" aria-label="Signature"><b>' + esc(sig.name) + "</b><span>" + esc(sig.title) + "</span><span>" + esc(sig.company) + "</span>" +
+      '<span class="gap">' + esc(sig.email) + "</span><span>" + esc(sig.site.label) + '</span><span class="gap">' +
+      sig.social.map(function (x) { return esc(x.label); }).join(" · ") + "</span></div>";
+  }
   var tab = "deals"; // the list you were last on
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
   var counts = { deals: null, prospects: null, nearby: null };
@@ -280,10 +290,12 @@
         (c ? "" : '<label for="to">Email</label><input id="to" type="email" value="' + esc(prefill) + '" placeholder="No email yet">') +
         '<label for="subject">Subject</label><input id="subject">' +
         '<label for="body">Message</label><textarea id="body"></textarea>' +
+        (sig ? '<p class="siglabel">Signature, added when it goes out</p>' + sigCard() : "") +
         (gm.connected
           ? '<button class="btn" id="send" type="button">Send</button><p class="from">From ' + esc(gm.connected) + "</p>" +
             '<a class="link" id="go" href="#">Open in Gmail instead</a>'
           : '<a class="btn" id="go" href="#">Open in Gmail</a>' +
+            (sig ? '<label class="check"><input type="checkbox" id="sigon"' + (sigInGmail() ? " checked" : "") + "> Put my signature in the Gmail draft</label>" : "") +
             (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
@@ -295,9 +307,12 @@
       var opened = false;
       function to() { return c ? c.email : (toEl.value || "").trim(); }
       function fill() { subject.value = drafts[i] ? drafts[i].subject : ""; body.value = drafts[i] ? drafts[i].body : ""; sync(); }
+      var sigOn = document.getElementById("sigon");
+      if (sigOn) sigOn.onchange = function () { setSigInGmail(sigOn.checked); sync(); };
+      function gmailBody() { return body.value + (sig && (sigOn ? sigOn.checked : sigInGmail()) ? "\n\n" + sig.text : ""); }
       function sync() {
         if (opened) return;
-        go.href = gmail(to(), subject.value, body.value);
+        go.href = gmail(to(), subject.value, gmailBody());
         if (!IOS) go.target = "_blank";
       }
       [subject, body, toEl].forEach(function (el) { if (el) el.addEventListener("input", sync); });
@@ -399,6 +414,7 @@
   api("me").then(function (me) {
     demo = me.demo;
     gm = me.gmail || gm;
+    sig = me.signature || null;
     if (!me.configured) return signIn(true);
     if (!me.signedIn) return signIn(false);
     route();

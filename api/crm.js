@@ -4,6 +4,7 @@
 
 const core = require("./_lib/crm-core");
 const gmail = require("./_lib/crm-gmail");
+const signature = require("./_lib/crm-signature");
 
 const MAX_BODY = 64 * 1024;
 
@@ -87,6 +88,7 @@ module.exports = async function handler(req, res) {
         configured: core.configured() || core.previewDemo(),
         demo: core.demoMode(),
         gmail: gmailState(req),
+        signature: { ...signature.SIGNATURE, text: signature.signatureText() },
       });
     }
     if (op === "login" && req.method === "POST") {
