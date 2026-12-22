@@ -1,0 +1,67 @@
+@font-face{font-family:'Barlow';font-weight:400;font-display:swap;src:url(/barlow-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-weight:500;font-display:swap;src:url(/barlow-latin-500-normal.woff2) format('woff2')}
+
+:root{--bg:#0A0A0A;--ink:#F5F5F5;--muted:#9A9A9A;--line:#222;--field:#161616;--blue:#1F6FE0;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:400 17px/1.5 'Barlow',-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:600px;margin:0 auto;padding:28px 20px 64px}
+a{color:inherit}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+h1{font-size:30px;font-weight:500;line-height:1.15;margin:0}
+.sub{color:var(--muted);margin:4px 0 24px}
+.note{color:var(--muted);font-size:14px;margin:0 0 20px}
+
+.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.list a{display:block;padding:16px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.list a:active{opacity:.6}
+.name{display:block;font-weight:500}
+.why{display:block;color:var(--muted);font-size:15px}
+
+.back{display:inline-block;color:var(--muted);text-decoration:none;padding:8px 0;margin:-8px 0 12px}
+.meta{color:var(--muted);margin:6px 0 0}
+
+label{display:block;color:var(--muted);font-size:14px;margin:24px 0 6px}
+input,textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:17px}
+textarea{min-height:240px;resize:vertical;line-height:1.5}
+
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin-top:20px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-weight:500;text-decoration:none;cursor:pointer}
+.btn:active{opacity:.8}
+.btn[disabled]{opacity:.5}
+.link{display:block;width:100%;background:none;border:0;color:var(--muted);padding:14px 0;margin-top:4px;cursor:pointer;text-align:center;font-size:15px}
+
+.empty{color:var(--muted);padding:32px 0}
+.err{color:#FF8A8A;font-size:15px;margin:10px 0 0}
+.signin{max-width:360px;margin:16vh auto 0}
+
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 40px)}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* feel */
+.enter{animation:enter .22s ease-out both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.list a,.btn,.link,.back{transition:transform .12s ease,opacity .12s ease;-webkit-tap-highlight-color:transparent}
+.list a:active,.btn:active{transform:scale(.97)}
+.list li.out{animation:out .35s ease-in forwards}
+@keyframes out{to{opacity:0;transform:translateX(40px);height:0;margin:0;padding:0}}
+
+/* level meter: today's progress in the four CDF colors */
+.meter{display:flex;flex-direction:column;gap:4px;margin:0 0 24px}
+.meter span{display:block;height:4px;border-radius:2px;background:#1c1c1c;overflow:hidden}
+.meter i{display:block;height:100%;width:0;border-radius:2px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.meter span:nth-child(1) i{background:#2D8FFF}
+.meter span:nth-child(2) i{background:#9B5CFF;transition-delay:.06s}
+.meter span:nth-child(3) i{background:#FF3DAE;transition-delay:.12s}
+.meter span:nth-child(4) i{background:#E82424;transition-delay:.18s}
+.meter.peak span i{animation:peak .5s ease-out .6s}
+@keyframes peak{50%{filter:brightness(1.6)}}
+
+.clear{padding:40px 0 8px;text-align:center}
+.clear b{display:block;font-size:30px;font-weight:500;margin-bottom:4px}
+.clear .why{font-size:17px}
+.clear .note{margin-top:16px}
+@media (prefers-reduced-motion:reduce){.enter,.list li.out,.meter.peak span i{animation:none!important}.meter i{transition:none!important}}

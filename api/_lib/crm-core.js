@@ -1,0 +1,500 @@
+// CDF private CRM: HubSpot reads and writes, sign-in, and the "who to contact next" rules.
+// Secrets live only in Vercel > Project > Settings > Environment Variables:
+//   HUBSPOT_TOKEN   HubSpot private app token
+//   CRM_PASSCODE    passcode for signing in
+//   CRM_SECRET      random text, 32+ characters, signs the sign-in cookie
+// Files in api/ that start with "_" are helpers, not web endpoints.
+"use strict";
+
+const crypto = require("node:crypto");
+const demo = require("./crm-demo");
+
+const DAY = 86400000;
+const HS = "https://api.hubapi.com";
+const PORTAL_ID = "245925121";
+
+// ---------- sign-in ----------
+const COOKIE = "cdf_crm";
+const SESSION_DAYS = 60;
+
+function secret() {
+  const s = process.env.CRM_SECRET || "";
+  if (s.length < 32) throw httpError(500, "CRM_SECRET is not set.");
+  return s;
+}
+function sign(v) {
+  return crypto.createHmac("sha256", secret()).update(v).digest("hex");
+}
+function same(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function configured() {
+  return Boolean(process.env.CRM_PASSCODE && (process.env.CRM_SECRET || "").length >= 32);
+}
+// Vercel preview links are already behind Vercel's own login, so a preview
+// with no settings yet shows made-up demo data instead of a sign-in screen.
+function previewDemo() {
+  return process.env.VERCEL_ENV === "preview" && !process.env.HUBSPOT_TOKEN && !configured();
+}
+function demoMode() {
+  return !process.env.HUBSPOT_TOKEN;
+}
+function passcodeOk(code) {
+  return configured() && same(sign("pc:" + code), sign("pc:" + process.env.CRM_PASSCODE));
+}
+function sessionCookie() {
+  const until = Date.now() + SESSION_DAYS * DAY;
+  return `${COOKIE}=${until}.${sign(String(until))}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+}
+function clearCookie() {
+  return `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+}
+function signedIn(req) {
+  if (previewDemo()) return true;
+  if (!configured()) return false;
+  const raw = String(req.headers.cookie || "")
+    .split(/;\s*/)
+    .find((c) => c.startsWith(COOKIE + "="));
+  if (!raw) return false;
+  const [until, sig] = raw.slice(COOKIE.length + 1).split(".");
+  return Boolean(until && sig && Number(until) > Date.now() && same(sig, sign(until)));
+}
+
+// ---------- stages ----------
+const ARTIST_STAGES = [
+  { id: "3510901469", label: "Inquiry Received", open: true },
+  { id: "3510901470", label: "Initial Discussion", open: true },
+  { id: "3510901471", label: "In Progress", open: true },
+  { id: "3510901473", label: "Confirmed", open: true },
+  { id: "4887497415", label: "Revisit later", open: true },
+  { id: "3512349427", label: "Completed", open: false },
+  { id: "closedlost", label: "Closed Lost", open: false },
+];
+const REVISIT_LATER = "4887497415";
+const CONFIRMED = "3510901473";
+const SPONSOR_STAGES = [
+  { label: "Prospect", dealStage: "3510901469", open: true },
+  { label: "Pitched", dealStage: "3510901469", open: true },
+  { label: "Talking", dealStage: "3510901470", open: true },
+  { label: "Renewal due", dealStage: "4887497415", open: true },
+  { label: "Not now", dealStage: "4887497415", open: true },
+  { label: "Won", dealStage: "3510901473", open: true },
+  { label: "Delivered", dealStage: "3512349427", open: false },
+  { label: "Closed lost", dealStage: "closedlost", open: false },
+];
+const SPONSOR_RE = /^\s*Sponsor stage:\s*([^.(]+?)\s*(\([^)]*\))?\s*\./i;
+
+function parseSponsorStage(text) {
+  const m = SPONSOR_RE.exec(text || "");
+  return m ? m[1].trim() : null;
+}
+function sponsorGroup(stage) {
+  if (!stage) return "No stage yet";
+  const hit = SPONSOR_STAGES.find((s) => stage.toLowerCase().startsWith(s.label.toLowerCase()));
+  return hit ? hit.label : stage;
+}
+function sponsorOpen(stage) {
+  const hit = SPONSOR_STAGES.find((s) => s.label === sponsorGroup(stage));
+  return hit ? hit.open : true;
+}
+function withSponsorStage(text, stage) {
+  const rest = (text || "").replace(SPONSOR_RE, "").trim();
+  return `Sponsor stage: ${stage}.${rest ? " " + rest : ""}`;
+}
+function stageLabel(id) {
+  return (ARTIST_STAGES.find((s) => s.id === id) || {}).label || "Unknown stage";
+}
+function artistOpen(id) {
+  return (ARTIST_STAGES.find((s) => s.id === id) || {}).open || false;
+}
+
+// ---------- HubSpot ----------
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+async function hs(path, init = {}) {
+  const res = await fetch(HS + path, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${process.env.HUBSPOT_TOKEN}`,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw httpError(res.status === 404 ? 404 : 502, `HubSpot ${res.status}: ${text.slice(0, 300)}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+const DEAL_PROPS = [
+  "dealname",
+  "dealstage",
+  "deal_type2",
+  "description",
+  "closedate",
+  "notes_last_contacted",
+  "notes_last_updated",
+  "num_associated_contacts",
+];
+
+function toDeal(o) {
+  const p = o.properties || {};
+  const description = p.description || "";
+  const kind = String(p.deal_type2 || "").toLowerCase() === "sponsor" ? "Sponsor" : "Artist";
+  return {
+    id: String(o.id),
+    name: p.dealname || "(no name)",
+    stageId: p.dealstage || "",
+    kind,
+    description,
+    sponsorStage: kind === "Sponsor" ? parseSponsorStage(description) : null,
+    lastContacted: p.notes_last_contacted || null,
+    lastActivity: p.notes_last_updated || null,
+    closeDate: p.closedate || null,
+  };
+}
+
+async function listDeals() {
+  if (demoMode()) return demo.deals();
+  const out = [];
+  let after;
+  for (let page = 0; page < 10; page++) {
+    const r = await hs("/crm/v3/objects/deals/search", {
+      method: "POST",
+      body: JSON.stringify({
+        filterGroups: [{ filters: [{ propertyName: "pipeline", operator: "EQ", value: "default" }] }],
+        properties: DEAL_PROPS,
+        sorts: [{ propertyName: "hs_lastmodifieddate", direction: "DESCENDING" }],
+        limit: 100,
+        ...(after ? { after } : {}),
+      }),
+    });
+    out.push(...r.results.map(toDeal));
+    after = r.paging && r.paging.next && r.paging.next.after;
+    if (!after) break;
+  }
+  return out;
+}
+
+// All open tasks with their deals. Due ones put a deal on Today; future ones mean it's snoozed.
+async function openTasks() {
+  if (demoMode()) return demo.openTasks();
+  const r = await hs("/crm/v3/objects/tasks/search", {
+    method: "POST",
+    body: JSON.stringify({
+      filterGroups: [
+        {
+          filters: [
+            { propertyName: "hs_task_status", operator: "NEQ", value: "COMPLETED" },
+          ],
+        },
+      ],
+      properties: ["hs_task_subject", "hs_timestamp"],
+      sorts: [{ propertyName: "hs_timestamp", direction: "ASCENDING" }],
+      limit: 100,
+    }),
+  });
+  if (!r.results.length) return [];
+  const links = await hs("/crm/v4/associations/tasks/deals/batch/read", {
+    method: "POST",
+    body: JSON.stringify({ inputs: r.results.map((t) => ({ id: t.id })) }),
+  });
+  const byTask = new Map(links.results.map((l) => [String(l.from.id), l.to.map((t) => String(t.toObjectId))]));
+  return r.results.map((t) => ({
+    id: String(t.id),
+    subject: t.properties.hs_task_subject || "Follow up",
+    due: t.properties.hs_timestamp,
+    dealIds: byTask.get(String(t.id)) || [],
+  }));
+}
+
+async function batchRead(type, ids, properties) {
+  if (!ids.length) return [];
+  const r = await hs(`/crm/v3/objects/${type}/batch/read`, {
+    method: "POST",
+    body: JSON.stringify({ inputs: ids.slice(0, 100).map((id) => ({ id })), properties }),
+  });
+  return r.results;
+}
+
+function strip(html) {
+  return String(html || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .trim();
+}
+
+async function getDeal(id) {
+  if (!/^[\w-]{1,40}$/.test(String(id))) return null;
+  if (demoMode()) return demo.detail(id);
+  let d;
+  try {
+    d = await hs(
+      `/crm/v3/objects/deals/${id}?properties=${DEAL_PROPS.join(",")}&associations=contacts,companies,notes,tasks,emails`,
+    );
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+  const ids = (k) => [...new Set(((d.associations && d.associations[k] && d.associations[k].results) || []).map((x) => String(x.id)))];
+  const [contacts, companies, notes, tasks, emails] = await Promise.all([
+    batchRead("contacts", ids("contacts"), ["firstname", "lastname", "email", "role_in_music"]),
+    batchRead("companies", ids("companies"), ["name", "company_category"]),
+    batchRead("notes", ids("notes"), ["hs_note_body", "hs_timestamp"]),
+    batchRead("tasks", ids("tasks"), ["hs_task_subject", "hs_timestamp", "hs_task_status"]),
+    batchRead("emails", ids("emails"), ["hs_email_subject", "hs_email_text", "hs_timestamp", "hs_email_direction"]),
+  ]);
+  const timeline = [
+    ...notes.map((n) => ({ id: n.id, type: "note", at: n.properties.hs_timestamp, title: "Note", body: strip(n.properties.hs_note_body) })),
+    ...tasks.map((t) => ({
+      id: t.id,
+      type: "task",
+      at: t.properties.hs_timestamp,
+      title: t.properties.hs_task_subject || "Task",
+      body: "",
+      done: t.properties.hs_task_status === "COMPLETED",
+    })),
+    ...emails.map((m) => ({
+      id: m.id,
+      type: "email",
+      at: m.properties.hs_timestamp,
+      title: (m.properties.hs_email_direction === "INCOMING_EMAIL" ? "Received: " : "Sent: ") + (m.properties.hs_email_subject || "(no subject)"),
+      body: String(m.properties.hs_email_text || "").slice(0, 600),
+    })),
+  ].sort((a, b) => (String(a.at) < String(b.at) ? 1 : -1));
+  return {
+    deal: toDeal(d),
+    contacts: contacts.map((c) => ({
+      id: String(c.id),
+      firstName: c.properties.firstname || "",
+      lastName: c.properties.lastname || "",
+      email: c.properties.email || "",
+      role: c.properties.role_in_music || "",
+    })),
+    companies: companies.map((c) => ({ id: String(c.id), name: c.properties.name || "", category: c.properties.company_category || "" })),
+    timeline,
+  };
+}
+
+// HubSpot defined association type ids.
+const ASSOC = { note: [214, 202], task: [216, 204], email: [210, 198] };
+function assoc(kind, dealId, contactIds) {
+  const [toDealType, toContactType] = ASSOC[kind];
+  return [
+    { to: { id: dealId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: toDealType }] },
+    ...contactIds.map((cid) => ({ to: { id: cid }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: toContactType }] })),
+  ];
+}
+
+async function addNote(dealId, contactIds, text) {
+  if (demoMode()) return demo.addNote(dealId, text);
+  await hs("/crm/v3/objects/notes", {
+    method: "POST",
+    body: JSON.stringify({ properties: { hs_timestamp: new Date().toISOString(), hs_note_body: text }, associations: assoc("note", dealId, contactIds) }),
+  });
+}
+
+async function addFollowUp(dealId, contactIds, subject, due) {
+  if (demoMode()) return demo.addTask(dealId, subject, due);
+  await hs("/crm/v3/objects/tasks", {
+    method: "POST",
+    body: JSON.stringify({
+      properties: { hs_timestamp: due.toISOString(), hs_task_subject: subject, hs_task_status: "NOT_STARTED", hs_task_type: "EMAIL" },
+      associations: assoc("task", dealId, contactIds),
+    }),
+  });
+}
+
+async function completeTask(taskId) {
+  if (demoMode()) return demo.completeTask(taskId);
+  await hs(`/crm/v3/objects/tasks/${encodeURIComponent(taskId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ properties: { hs_task_status: "COMPLETED" } }),
+  });
+}
+
+// Records an email Jason already sent himself from Gmail. Sends nothing.
+async function logSentEmail(dealId, contactIds, to, subject, text) {
+  if (demoMode()) return demo.logEmail(dealId, subject, text);
+  await hs("/crm/v3/objects/emails", {
+    method: "POST",
+    body: JSON.stringify({
+      properties: {
+        hs_timestamp: new Date().toISOString(),
+        hs_email_direction: "EMAIL",
+        hs_email_status: "SENT",
+        hs_email_subject: subject,
+        hs_email_text: text,
+        hs_email_headers: JSON.stringify({ from: { email: "jason@cdfmusicgroup.com" }, to: [{ email: to }] }),
+      },
+      associations: assoc("email", dealId, contactIds),
+    }),
+  });
+}
+
+async function updateDeal(dealId, props) {
+  if (demoMode()) return demo.updateDeal(dealId, props);
+  await hs(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, { method: "PATCH", body: JSON.stringify({ properties: props }) });
+}
+
+// ---------- who to contact next ----------
+const QUIET_DAYS = 14;
+const MAX_ITEMS = 15;
+
+function daysSince(iso, now) {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : Math.floor((now - t) / DAY);
+}
+
+function buildToday(deals, tasks, now = Date.now()) {
+  const items = new Map();
+  const add = (it) => {
+    const had = items.get(it.deal.id);
+    if (!had || it.rank < had.rank) items.set(it.deal.id, it);
+  };
+  const byId = new Map(deals.map((d) => [d.id, d]));
+  const snoozed = new Set();
+  for (const t of tasks) {
+    const due = Date.parse(t.due);
+    for (const id of t.dealIds) {
+      const d = byId.get(id);
+      if (!d) continue;
+      if (due > now) { snoozed.add(id); continue; }
+      const late = daysSince(t.due, now) || 0;
+      add({
+        deal: d,
+        why: "followup",
+        reason: late > 0 ? `Follow up was due ${late} day${late === 1 ? "" : "s"} ago` : "Follow up due today",
+        rank: 0,
+      });
+    }
+  }
+  for (const d of deals) {
+    if (snoozed.has(d.id) && !items.has(d.id)) continue;
+    const quiet = daysSince(d.lastContacted || d.lastActivity, now);
+    const stale = quiet === null || quiet >= QUIET_DAYS;
+    const quietText = quiet === null ? "No touch logged yet" : `No touch in ${quiet} days`;
+    if (d.kind === "Sponsor") {
+      if (!sponsorOpen(d.sponsorStage)) continue;
+      const g = sponsorGroup(d.sponsorStage);
+      if (!stale) continue;
+      if (g === "Renewal due") add({ deal: d, why: "renewal", reason: "Renewal due for 2027", rank: 1 });
+      else if (g === "Prospect") add({ deal: d, why: "pitch", reason: "Researched, not pitched yet", rank: 3 });
+      else if (g === "Pitched" || g === "Talking") add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
+    } else {
+      if (!artistOpen(d.stageId) || d.stageId === REVISIT_LATER) continue;
+      if (d.stageId === CONFIRMED) {
+        const until = d.closeDate ? Math.ceil((Date.parse(d.closeDate) - now) / DAY) : null;
+        const touchedRecently = quiet !== null && quiet < 3;
+        if (until !== null && until >= 0 && until <= 7 && !touchedRecently)
+          add({ deal: d, why: "show", reason: `Session in ${until} day${until === 1 ? "" : "s"}: send the agenda`, rank: 1 });
+        continue;
+      }
+      if (stale) add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
+    }
+  }
+  return [...items.values()].sort((a, b) => a.rank - b.rank || a.deal.name.localeCompare(b.deal.name)).slice(0, MAX_ITEMS);
+}
+
+// ---------- starting drafts in Jason's voice ----------
+function act(name) {
+  return String(name).split(/\s+[—–-]\s+/)[0].trim();
+}
+function draftsFor(d) {
+  const hi = `Hi ${(d.contacts[0] && d.contacts[0].firstName) || "there"},`;
+  const sign = "Jason\nCDF Music Group";
+  if (d.deal.kind === "Sponsor") {
+    const brand = act(d.deal.name);
+    const list = [
+      {
+        key: "pitch",
+        label: "First pitch",
+        subject: `${brand} x CDF Music Group`,
+        body: `${hi}\n\nI run CDF Music Group, a live session and interview series with touring independent artists, filmed at our studio in northern Illinois. I think ${brand} would be a great fit as a 2027 partner.\n\nCould I send a short media kit with a few options?\n\n${sign}`,
+      },
+      {
+        key: "nudge",
+        label: "Follow up",
+        subject: `Following up: ${brand} x CDF`,
+        body: `${hi}\n\nChecking back on my last note about partnering on CDF sessions in 2027. Is this worth a quick call in January?\n\n${sign}`,
+      },
+    ];
+    if (sponsorGroup(d.deal.sponsorStage) === "Renewal due")
+      list.unshift({
+        key: "renewal",
+        label: "Renewal",
+        subject: `CDF 2027 with ${brand}`,
+        body: `${hi}\n\nThanks again for supporting CDF this year. I'm lining up 2027 partners now and would love to have ${brand} back. Can I send the new options?\n\n${sign}`,
+      });
+    return list;
+  }
+  const artist = act(d.deal.name);
+  return [
+    {
+      key: "session",
+      label: "Session pitch",
+      subject: `${artist} session at CDF?`,
+      body: `${hi}\n\nI run CDF Music Group in Shannon, IL. We film live sessions and interviews with touring artists. If ${artist} has a day off near northern Illinois, we'd love to host a session at our studio.\n\nPast sessions are on our YouTube. Would a date on this run work?\n\n${sign}`,
+    },
+    {
+      key: "nudge",
+      label: "Follow up",
+      subject: `Re: ${artist} session at CDF`,
+      body: `${hi}\n\nChecking back on a session at CDF. If the timing doesn't work this run, I'd be glad to plan around the next one.\n\n${sign}`,
+    },
+    {
+      key: "agenda",
+      label: "Session agenda",
+      subject: `${artist} at CDF: plan for the day`,
+      body: `${hi}\n\nLooking forward to the session. Here's the plan:\n\n• Arrival and load in: [time]\n• Sound check: [time]\n• Songs: [titles]\n• Interview: about 20 minutes\n\nAddress: [studio address]. Text me with any questions.\n\n${sign}`,
+    },
+  ];
+}
+
+function hubspotDealUrl(id) {
+  return demoMode() ? null : `https://app.hubspot.com/contacts/${PORTAL_ID}/record/0-3/${id}`;
+}
+
+module.exports = {
+  DAY,
+  ARTIST_STAGES,
+  SPONSOR_STAGES,
+  configured,
+  previewDemo,
+  demoMode,
+  passcodeOk,
+  sessionCookie,
+  clearCookie,
+  signedIn,
+  httpError,
+  listDeals,
+  openTasks,
+  getDeal,
+  addNote,
+  addFollowUp,
+  completeTask,
+  logSentEmail,
+  updateDeal,
+  buildToday,
+  draftsFor,
+  sponsorGroup,
+  sponsorOpen,
+  stageLabel,
+  withSponsorStage,
+  hubspotDealUrl,
+};
