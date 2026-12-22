@@ -120,10 +120,13 @@ function header(v) {
   return /^[\x20-\x7e]*$/.test(v) ? v : "=?UTF-8?B?" + Buffer.from(v, "utf8").toString("base64") + "?=";
 }
 // A plain text email, built so nothing in the fields can add headers or recipients.
-function buildMessage(from, to, subject, body) {
+function checkMessage(to, subject, body) {
   if (!EMAIL_RE.test(to)) throw httpError(400, "That email address doesn't look right.");
   if (/[\r\n]/.test(subject)) throw httpError(400, "The subject can't have line breaks.");
   if (!subject.trim() || !body.trim()) throw httpError(400, "Add a subject and a message first.");
+}
+function buildMessage(from, to, subject, body) {
+  checkMessage(to, subject, body);
   const lines = [
     from ? `From: ${from}` : null,
     `To: ${to}`,
@@ -174,4 +177,4 @@ async function send(conn, to, subject, body) {
   return out.id;
 }
 
-module.exports = { configured, connection, startUrl, finish, disconnectCookie, buildMessage, send, EMAIL_RE };
+module.exports = { configured, connection, startUrl, finish, disconnectCookie, checkMessage, buildMessage, send, EMAIL_RE };

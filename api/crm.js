@@ -182,7 +182,7 @@ module.exports = async function handler(req, res) {
         const g = gmailState(req);
         if (!g.connected) throw core.httpError(409, "Connect Gmail first.");
         if (!g.sample) await gmail.send(gmail.connection(req), to, subject, message);
-        else gmail.buildMessage("", to, subject, message); // same checks, nothing sent
+        else gmail.checkMessage(to, subject, message); // same checks, nothing sent
       }
       // Log it in HubSpot and set the next follow up.
       try {
