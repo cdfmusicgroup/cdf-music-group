@@ -183,8 +183,9 @@ async function listDeals() {
   return out;
 }
 
-async function dueTasks(until) {
-  if (demoMode()) return demo.dueTasks(until);
+// All open tasks with their deals. Due ones put a deal on Today; future ones mean it's snoozed.
+async function openTasks() {
+  if (demoMode()) return demo.openTasks();
   const r = await hs("/crm/v3/objects/tasks/search", {
     method: "POST",
     body: JSON.stringify({
@@ -192,7 +193,6 @@ async function dueTasks(until) {
         {
           filters: [
             { propertyName: "hs_task_status", operator: "NEQ", value: "COMPLETED" },
-            { propertyName: "hs_timestamp", operator: "LTE", value: String(until.getTime()) },
           ],
         },
       ],
@@ -368,10 +368,13 @@ function buildToday(deals, tasks, now = Date.now()) {
     if (!had || it.rank < had.rank) items.set(it.deal.id, it);
   };
   const byId = new Map(deals.map((d) => [d.id, d]));
+  const snoozed = new Set();
   for (const t of tasks) {
+    const due = Date.parse(t.due);
     for (const id of t.dealIds) {
       const d = byId.get(id);
       if (!d) continue;
+      if (due > now) { snoozed.add(id); continue; }
       const late = daysSince(t.due, now) || 0;
       add({
         deal: d,
@@ -382,23 +385,27 @@ function buildToday(deals, tasks, now = Date.now()) {
     }
   }
   for (const d of deals) {
+    if (snoozed.has(d.id) && !items.has(d.id)) continue;
     const quiet = daysSince(d.lastContacted || d.lastActivity, now);
+    const stale = quiet === null || quiet >= QUIET_DAYS;
     const quietText = quiet === null ? "No touch logged yet" : `No touch in ${quiet} days`;
     if (d.kind === "Sponsor") {
       if (!sponsorOpen(d.sponsorStage)) continue;
       const g = sponsorGroup(d.sponsorStage);
+      if (!stale) continue;
       if (g === "Renewal due") add({ deal: d, why: "renewal", reason: "Renewal due for 2027", rank: 1 });
       else if (g === "Prospect") add({ deal: d, why: "pitch", reason: "Researched, not pitched yet", rank: 3 });
-      else if ((g === "Pitched" || g === "Talking") && (quiet === null || quiet >= QUIET_DAYS)) add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
+      else if (g === "Pitched" || g === "Talking") add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
     } else {
       if (!artistOpen(d.stageId) || d.stageId === REVISIT_LATER) continue;
       if (d.stageId === CONFIRMED) {
         const until = d.closeDate ? Math.ceil((Date.parse(d.closeDate) - now) / DAY) : null;
-        if (until !== null && until >= 0 && until <= 7)
+        const touchedRecently = quiet !== null && quiet < 3;
+        if (until !== null && until >= 0 && until <= 7 && !touchedRecently)
           add({ deal: d, why: "show", reason: `Session in ${until} day${until === 1 ? "" : "s"}: send the agenda`, rank: 1 });
         continue;
       }
-      if (quiet === null || quiet >= QUIET_DAYS) add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
+      if (stale) add({ deal: d, why: "quiet", reason: quietText, rank: 2 });
     }
   }
   return [...items.values()].sort((a, b) => a.rank - b.rank || a.deal.name.localeCompare(b.deal.name)).slice(0, MAX_ITEMS);
@@ -476,7 +483,7 @@ module.exports = {
   signedIn,
   httpError,
   listDeals,
-  dueTasks,
+  openTasks,
   getDeal,
   addNote,
   addFollowUp,

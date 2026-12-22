@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "GET") {
       if (op === "today") {
-        const [deals, tasks] = await Promise.all([core.listDeals(), core.dueTasks(new Date())]);
+        const [deals, tasks] = await Promise.all([core.listDeals(), core.openTasks()]);
         return send(res, 200, { items: core.buildToday(deals, tasks) });
       }
       if (op === "deals") {
@@ -108,6 +108,10 @@ module.exports = async function handler(req, res) {
     const id = text(body.dealId, 40);
     const d = await loadDeal(id);
     const contactIds = d.contacts.map((c) => c.id);
+    // Sending or snoozing handles whatever follow up was already due on this deal.
+    const closeDueTasks = async () => {
+      for (const t of d.timeline) if (t.type === "task" && !t.done && Date.parse(t.at) <= Date.now()) await core.completeTask(String(t.id));
+    };
 
     if (op === "note") {
       const note = text(body.text);
@@ -115,6 +119,7 @@ module.exports = async function handler(req, res) {
       await core.addNote(id, contactIds, note);
     } else if (op === "followup") {
       const days = Math.min(90, Math.max(1, Number(body.days) || 7));
+      await closeDueTasks();
       await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + days * core.DAY));
     } else if (op === "done") {
       const taskId = text(body.taskId, 40);
@@ -133,6 +138,7 @@ module.exports = async function handler(req, res) {
       }
     } else if (op === "sent") {
       // Jason sent this himself in Gmail. Log it and set the next follow up.
+      await closeDueTasks();
       await core.logSentEmail(id, contactIds, text(body.to, 320), text(body.subject, 300), text(body.body, 20000));
       await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + 7 * core.DAY));
     } else {

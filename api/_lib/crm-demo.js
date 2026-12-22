@@ -81,7 +81,7 @@ function find(id) {
 
 module.exports = {
   deals: () => store.map(plain),
-  dueTasks: (until) => tasks.filter((t) => !t.done && new Date(t.due) <= until),
+  openTasks: () => tasks.filter((t) => !t.done),
   detail(id) {
     const r = store.find((d) => d.id === String(id));
     if (!r) return null;

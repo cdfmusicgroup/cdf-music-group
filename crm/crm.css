@@ -40,3 +40,28 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 40px)}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* feel */
+.enter{animation:enter .22s ease-out both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.list a,.btn,.link,.back{transition:transform .12s ease,opacity .12s ease;-webkit-tap-highlight-color:transparent}
+.list a:active,.btn:active{transform:scale(.97)}
+.list li.out{animation:out .35s ease-in forwards}
+@keyframes out{to{opacity:0;transform:translateX(40px);height:0;margin:0;padding:0}}
+
+/* level meter: today's progress in the four CDF colors */
+.meter{display:flex;flex-direction:column;gap:4px;margin:0 0 24px}
+.meter span{display:block;height:4px;border-radius:2px;background:#1c1c1c;overflow:hidden}
+.meter i{display:block;height:100%;width:0;border-radius:2px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.meter span:nth-child(1) i{background:#2D8FFF}
+.meter span:nth-child(2) i{background:#9B5CFF;transition-delay:.06s}
+.meter span:nth-child(3) i{background:#FF3DAE;transition-delay:.12s}
+.meter span:nth-child(4) i{background:#E82424;transition-delay:.18s}
+.meter.peak span i{animation:peak .5s ease-out .6s}
+@keyframes peak{50%{filter:brightness(1.6)}}
+
+.clear{padding:40px 0 8px;text-align:center}
+.clear b{display:block;font-size:30px;font-weight:500;margin-bottom:4px}
+.clear .why{font-size:17px}
+.clear .note{margin-top:16px}
+@media (prefers-reduced-motion:reduce){.enter,.list li.out,.meter.peak span i{animation:none!important}.meter i{transition:none!important}}

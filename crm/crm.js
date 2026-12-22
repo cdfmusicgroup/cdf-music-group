@@ -8,6 +8,32 @@
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   var demo = false;
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
+  var justDone = null; // deal id marked sent or snoozed a moment ago
+
+  // How many people were handled today, kept on this phone only, for the level meter.
+  function dayKey() { return "cdf-crm-done-" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
+  function doneToday() { try { return Number(localStorage.getItem(dayKey())) || 0; } catch (e) { return 0; } }
+  function addDone() { try { localStorage.setItem(dayKey(), String(doneToday() + 1)); } catch (e) {} }
+  function show(html) {
+    app.innerHTML = html;
+    app.classList.remove("enter");
+    void app.offsetWidth;
+    app.classList.add("enter");
+  }
+  function meter(done, left) {
+    var pct = done + left ? Math.round((done / (done + left)) * 100) : 100;
+    return '<div class="meter' + (left === 0 ? " peak" : "") + '" data-pct="' + pct + '" role="img" aria-label="' + done + " done, " + left + ' to go"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>';
+  }
+  function fillMeter(fromPct) {
+    var tag = app.querySelector("[data-pct]");
+    if (!tag) return;
+    var pct = Number(tag.getAttribute("data-pct"));
+    var bars = app.querySelectorAll(".meter i");
+    Array.prototype.forEach.call(bars, function (b) { b.style.width = fromPct + "%"; });
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      Array.prototype.forEach.call(bars, function (b) { b.style.width = pct + "%"; });
+    }); });
+  }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -66,20 +92,40 @@
   }
 
   // Today
+  var lastPct = 0;
   function today() {
-    app.innerHTML = '<h1>Today</h1><p class="sub">Loading…</p>';
+    if (!app.innerHTML) show('<h1>Today</h1><p class="sub">Loading…</p>');
     api("today").then(function (data) {
       var items = data.items || [];
+      var gone = justDone;
+      justDone = null;
       reasons = {};
       items.forEach(function (it) { reasons[it.deal.id] = it; });
-      var count = items.length === 1 ? "1 person to contact" : items.length + " people to contact";
-      app.innerHTML = '<h1>Today</h1>' +
-        (items.length
-          ? '<p class="sub">' + count + "</p>" + sampleNote() + '<ul class="list">' + items.map(function (it) {
-              return '<li><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
-                '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
-            }).join("") + "</ul>"
-          : '<p class="sub">Nobody to contact today.</p>' + sampleNote());
+      // Keep the row that was just handled on screen for a moment so it can slide away.
+      var rows = items.slice();
+      if (gone && !reasons[gone.deal.id]) rows.unshift(gone);
+      var left = items.length, done = doneToday();
+      var count = left === 1 ? "1 to go" : left + " to go";
+      var html = "<h1>Today</h1>";
+      if (left) {
+        html += '<p class="sub">' + count + (done ? " · " + done + " done" : "") + "</p>" + meter(done, left) + sampleNote() +
+          '<ul class="list">' + rows.map(function (it) {
+            return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
+              '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
+          }).join("") + "</ul>";
+      } else {
+        html += '<p class="sub">' + (done ? done + " done" : "&nbsp;") + "</p>" + meter(done, 0) +
+          '<div class="clear"><b>All clear</b><span class="why">' + (done ? "That's everyone for today." : "Nobody to contact today.") + "</span>" + sampleNote() + "</div>";
+      }
+      show(html);
+      var start = lastPct;
+      fillMeter(start);
+      var tag = app.querySelector("[data-pct]");
+      lastPct = tag ? Number(tag.getAttribute("data-pct")) : 0;
+      if (gone) {
+        var li = app.querySelector('li[data-id="' + CSS.escape(gone.deal.id) + '"]');
+        if (li && !reasons[gone.deal.id]) setTimeout(function () { li.classList.add("out"); setTimeout(function () { li.remove(); }, 360); }, 250);
+      }
     }).catch(failed);
   }
 
@@ -93,7 +139,7 @@
   }
 
   function person(id) {
-    app.innerHTML = '<a class="back" href="#">‹ Today</a><p class="sub">Loading…</p>';
+    show('<a class="back" href="#">‹ Today</a><p class="sub">Loading…</p>');
     api("deal", { query: "&id=" + encodeURIComponent(id) }).then(function (d) {
       var deal = d.deal;
       var item = reasons[deal.id];
@@ -103,7 +149,7 @@
       var i = Math.max(0, drafts.findIndex(function (x) { return x.key === want; }));
       var who = c ? esc([c.firstName, c.lastName].filter(Boolean).join(" ") || c.email) + " · " + esc(c.email) : "";
 
-      app.innerHTML = '<a class="back" href="#">‹ Today</a>' +
+      show('<a class="back" href="#">‹ Today</a>' +
         "<h1>" + esc(shortName(deal.name)) + "</h1>" +
         '<p class="meta">' + esc(item ? item.reason : d.stageName) + "</p>" +
         (who ? '<p class="meta">' + who + "</p>" : "") +
@@ -112,7 +158,7 @@
         '<label for="body">Message</label><textarea id="body"></textarea>' +
         '<a class="btn" id="go" href="#">Open in Gmail</a>' +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
-        '<button class="link" id="later" type="button">Remind me next week</button>';
+        '<button class="link" id="later" type="button">Remind me next week</button>');
 
       var subject = document.getElementById("subject"), body = document.getElementById("body"), go = document.getElementById("go");
       var toEl = document.getElementById("to");
@@ -138,7 +184,13 @@
         ev.preventDefault();
         go.style.pointerEvents = "none";
         api("sent", { body: { dealId: deal.id, to: to(), subject: subject.value, body: body.value } })
-          .then(function () { toast("Logged. Follow up set for next week."); location.hash = ""; })
+          .then(function () {
+            addDone();
+            justDone = item || { deal: deal, reason: "" };
+            var left = Object.keys(reasons).length - 1;
+            toast(left > 0 ? "Sent and logged. " + left + " to go." : "Sent and logged.");
+            location.hash = "";
+          })
           .catch(function (e) { go.style.pointerEvents = ""; if (e.message !== "signed out") toast(e.message); });
       };
       var other = document.getElementById("other");
@@ -146,7 +198,7 @@
       document.getElementById("later").onclick = function () {
         this.disabled = true;
         api("followup", { body: { dealId: deal.id, days: 7 } })
-          .then(function () { toast("Reminder set for next week"); location.hash = ""; })
+          .then(function () { addDone(); justDone = item || { deal: deal, reason: "" }; toast("Okay, next week then."); location.hash = ""; })
           .catch(function (e) { if (e.message !== "signed out") toast(e.message); });
       };
       window.scrollTo(0, 0);
