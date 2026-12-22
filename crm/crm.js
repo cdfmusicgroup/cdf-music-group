@@ -8,6 +8,7 @@
   var toastEl = document.getElementById("toast");
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   var demo = false;
+  var gm = { configured: false, connected: null }; // Gmail sending on this device
   var tab = "deals"; // the list you were last on
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
   var counts = { deals: null, prospects: null, nearby: null };
@@ -232,7 +233,11 @@
         (c ? "" : '<label for="to">Email</label><input id="to" type="email" value="' + esc(prefill) + '" placeholder="No email yet">') +
         '<label for="subject">Subject</label><input id="subject">' +
         '<label for="body">Message</label><textarea id="body"></textarea>' +
-        '<a class="btn" id="go" href="#">Open in Gmail</a>' +
+        (gm.connected
+          ? '<button class="btn" id="send" type="button">Send</button><p class="from">From ' + esc(gm.connected) + "</p>" +
+            '<a class="link" id="go" href="#">Open in Gmail instead</a>'
+          : '<a class="btn" id="go" href="#">Open in Gmail</a>' +
+            (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
           ? '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>'
@@ -261,6 +266,33 @@
         el.disabled = true;
         p.catch(function (e) { el.disabled = false; el.style.pointerEvents = ""; if (e.message !== "signed out") toast(e.message); });
       }
+
+      // Send straight from Gmail: the first press arms it, the second sends exactly what's on screen.
+      var sendBtn = document.getElementById("send");
+      var armed = null;
+      function disarm() { clearTimeout(armed); armed = null; sendBtn.textContent = "Send"; sendBtn.classList.remove("armed"); }
+      if (sendBtn) sendBtn.onclick = function () {
+        if (!to()) { toast("Add an email first"); return; }
+        if (!subject.value.trim() || !body.value.trim()) { toast("Add a subject and a message first"); return; }
+        if (!armed) {
+          sendBtn.textContent = "Tap again to send to " + to();
+          sendBtn.classList.add("armed");
+          armed = setTimeout(disarm, 4000);
+          return;
+        }
+        clearTimeout(armed);
+        sendBtn.textContent = "Sending…";
+        busy(sendBtn, api("send", { body: { dealId: deal.id, to: to(), name: s ? s.contactName : "", subject: subject.value, body: body.value, confirmed: true } })
+          .then(function (out) {
+            finished(out.warning || (s ? "Sent. It's in your deals now." : "Sent from Gmail and logged."), true);
+          })
+          .catch(function (e) {
+            armed = null; sendBtn.textContent = "Send"; sendBtn.classList.remove("armed");
+            if (/connected again|Connect Gmail/.test(e.message)) { gm.connected = null; }
+            throw e;
+          }));
+      };
+      [subject, body, toEl].forEach(function (el) { if (el && sendBtn) el.addEventListener("input", function () { if (armed) disarm(); }); });
 
       go.onclick = function (ev) {
         if (!opened) {
@@ -297,8 +329,18 @@
     }).catch(failed);
   }
 
+  var GMAIL_BACK = {
+    "gmail-connected": "Gmail connected. Send is ready.",
+    "gmail-cancelled": "Gmail wasn't connected.",
+    "gmail-failed": "Gmail didn't connect. Try again.",
+  };
   function route() {
     var h = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (GMAIL_BACK[h]) {
+      toast(GMAIL_BACK[h]);
+      history.replaceState(null, "", location.pathname);
+      return api("me").then(function (me) { gm = me.gmail || gm; tab = "deals"; list(); }).catch(failed);
+    }
     if (!h || h === "deals" || h === "prospects" || h === "nearby") {
       tab = h || "deals";
       return list();
@@ -309,6 +351,7 @@
   window.addEventListener("hashchange", route);
   api("me").then(function (me) {
     demo = me.demo;
+    gm = me.gmail || gm;
     if (!me.configured) return signIn(true);
     if (!me.signedIn) return signIn(false);
     route();

@@ -88,3 +88,8 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .ghost:active{transform:scale(.97)}
 .ghost[disabled]{opacity:.5}
 #skip{color:var(--muted)}
+
+/* send from Gmail */
+.btn.armed{background:#E82424}
+.from{color:var(--muted);font-size:14px;text-align:center;margin:8px 0 0}
+a.link{text-decoration:none}
