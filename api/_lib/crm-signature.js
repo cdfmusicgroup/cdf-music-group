@@ -12,6 +12,7 @@ const SIGNATURE = {
     { label: "YouTube", url: "https://www.youtube.com/@CDFmusicgroup" },
     { label: "Instagram", url: "https://www.instagram.com/cdfmusicgroup" },
     { label: "Facebook", url: "https://www.facebook.com/profile.php?id=61581557305077" },
+    { label: "Spotify", url: "https://open.spotify.com/show/1cUt0AZMlUQqe6rze3kmJK" },
   ],
 };
 

@@ -152,6 +152,12 @@
       (a.answer ? " " + esc(a.answer) : a.status === "queued" ? " Waiting for the next research run." : "") + "</p>" +
       (a.leads.length ? '<p class="leads">' + a.leads.map(function (l) { return '<a href="#' + encodeURIComponent(l.id) + '">' + esc(shortName(l.name)) + "</a>"; }).join("") + "</p>" : "") + "</li>";
   }
+  // A question about one person, asked from their screen.
+  function talkRow(a, n) {
+    return '<li class="ask"><p class="q">' + esc(a.ask) + '</p><p class="why"><span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
+      (a.answer ? " " + esc(a.answer) : a.status === "queued" ? " I'll answer here on the next run." : "") + "</p>" +
+      (a.rewrite ? '<button class="ghost use" type="button" data-n="' + n + '">Use this draft</button>' : "") + "</li>";
+  }
   function askTab() {
     if (app.getAttribute("data-tab") !== tab) {
       show(tabs() + "<h1>Ask Claude</h1>" +
@@ -285,6 +291,7 @@
         top += '<p class="meta">' + esc(item ? item.reason : d.stageName) + "</p>" + (who ? '<p class="meta">' + who + "</p>" : "");
       }
       var prefill = !c && s && s.email ? s.email : "";
+      var firstName = (c && c.firstName) || (s && s.contactName ? s.contactName.split(/\s+/)[0] : "") || shortName(deal.name);
 
       show(top +
         (c ? "" : '<label for="to">Email</label><input id="to" type="email" value="' + esc(prefill) + '" placeholder="No email yet">') +
@@ -300,7 +307,11 @@
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
           ? '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>'
-          : '<button class="link" id="later" type="button">Remind me next week</button>'));
+          : '<button class="link" id="later" type="button">Remind me next week</button>') +
+        '<section class="talk"><h2>Ask me about ' + esc(firstName) + "</h2>" +
+        '<form id="talkf"><label for="talkq" class="sr">Your question</label>' +
+        '<textarea id="talkq" rows="2" maxlength="1500" placeholder="Is this the right email? Can you make the draft shorter?"></textarea>' +
+        '<button class="ghost" type="submit">Ask</button></form><ul class="list asks" id="talk"></ul></section>');
 
       var subject = document.getElementById("subject"), body = document.getElementById("body"), go = document.getElementById("go");
       var toEl = document.getElementById("to");
@@ -372,6 +383,37 @@
             var left = Object.keys(reasons).length - 1;
             finished(left > 0 ? "Sent and logged. " + left + " to go." : "Sent and logged.", true);
           }));
+      };
+      // Ask me about this person: the question goes with what's on screen, the answer shows here.
+      var talk = d.asks || [];
+      function drawTalk(fresh) {
+        var ul = document.getElementById("talk");
+        ul.innerHTML = talk.map(talkRow).join("");
+        if (fresh && ul.firstChild) ul.firstChild.classList.add("enter");
+        Array.prototype.forEach.call(ul.querySelectorAll(".use"), function (b) {
+          b.onclick = function () {
+            var r = talk[Number(b.getAttribute("data-n"))].rewrite;
+            if (r.subject) subject.value = r.subject;
+            body.value = r.body;
+            opened = false; go.textContent = gm.connected ? "Open in Gmail instead" : "Open in Gmail";
+            sync(); if (sendBtn && armed) disarm();
+            toast("Draft updated");
+            subject.scrollIntoView({ behavior: "smooth", block: "center" });
+          };
+        });
+      }
+      drawTalk(false);
+      var talkf = document.getElementById("talkf");
+      talkf.onsubmit = function (ev) {
+        ev.preventDefault();
+        var q = document.getElementById("talkq"), b = talkf.querySelector("button");
+        if (q.value.trim().length < 3) { toast("Type your question first"); return; }
+        b.disabled = true;
+        api("ask", { body: { dealId: deal.id, text: q.value, to: to(), subject: subject.value, body: body.value } }).then(function (out) {
+          b.disabled = false; q.value = "";
+          talk = out.asks || []; drawTalk(true);
+          toast("Got it. I'll answer here.");
+        }).catch(function (e) { b.disabled = false; if (e.message !== "signed out") toast(e.message); });
       };
       var other = document.getElementById("other");
       if (other) other.onclick = function () { i = (i + 1) % drafts.length; opened = false; go.textContent = "Open in Gmail"; fill(); };

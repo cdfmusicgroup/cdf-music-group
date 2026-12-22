@@ -95,6 +95,10 @@ const askList = [
     id: "a2", properties: { hs_task_subject: "CRM ask: Who is playing Example Hall in March?", hs_task_status: "COMPLETED", hs_createdate: ago(2),
       hs_task_body: "Who is playing Example Hall in March with a free night nearby?\n\nAnswer: Two touring acts have open nights near Shannon.\nLeads: 2001, 2002" },
   },
+  {
+    id: "a3", properties: { hs_task_subject: "CRM ask: The Example Ramblers: Is this the right email?", hs_task_status: "COMPLETED", hs_createdate: ago(1),
+      hs_task_body: "Is this the right email for booking?\n\nAbout deal: 1001 (The Example Ramblers)\nTo: dana@example.com\nDraft subject: Session\nDraft:\nHi Dana\n\nAnswer: Yes. Their site lists Dana as the booking contact at that address. I made the draft a little shorter.\nNew subject: A studio day off near northern Illinois?\nNew draft:\nHi Dana,\n\nIf The Example Ramblers has a day off near northern Illinois, we'd love to film a live session at our studio in Shannon.\n\nWould a date on this run work?\n\nJason" },
+  },
 ];
 
 const tasks = [{ id: "t1", subject: "Check back on the session date", due: ago(1), dealIds: ["1006"], done: false }];
