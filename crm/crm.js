@@ -1,5 +1,6 @@
-// CDF CRM. Two screens: who to contact today, and one person with a ready draft.
-// Plain JavaScript, no build step. Talks only to /api/crm; HubSpot stays the database.
+// CDF CRM. Three lists (current deals, new prospects, artists near you) and one
+// screen per person with a ready draft. Plain JavaScript, no build step.
+// Talks only to /api/crm; HubSpot stays the database. Nothing here sends email.
 (function () {
   "use strict";
 
@@ -7,8 +8,16 @@
   var toastEl = document.getElementById("toast");
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
   var demo = false;
+  var tab = "deals"; // the list you were last on
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
-  var justDone = null; // deal id marked sent or snoozed a moment ago
+  var counts = { deals: null, prospects: null, nearby: null };
+  var justDone = null; // { tab, id, row } handled a moment ago, slides out of its list
+
+  var TABS = [
+    { key: "deals", label: "Deals", title: "Current deals" },
+    { key: "prospects", label: "Prospects", title: "New prospects" },
+    { key: "nearby", label: "Nearby", title: "Artists near you" },
+  ];
 
   // How many people were handled today, kept on this phone only, for the level meter.
   function dayKey() { return "cdf-crm-done-" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
@@ -24,15 +33,17 @@
     var pct = done + left ? Math.round((done / (done + left)) * 100) : 100;
     return '<div class="meter' + (left === 0 ? " peak" : "") + '" data-pct="' + pct + '" role="img" aria-label="' + done + " done, " + left + ' to go"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>';
   }
-  function fillMeter(fromPct) {
+  var lastPct = 0;
+  function fillMeter() {
     var tag = app.querySelector("[data-pct]");
     if (!tag) return;
     var pct = Number(tag.getAttribute("data-pct"));
     var bars = app.querySelectorAll(".meter i");
-    Array.prototype.forEach.call(bars, function (b) { b.style.width = fromPct + "%"; });
+    Array.prototype.forEach.call(bars, function (b) { b.style.width = lastPct + "%"; });
     requestAnimationFrame(function () { requestAnimationFrame(function () {
       Array.prototype.forEach.call(bars, function (b) { b.style.width = pct + "%"; });
     }); });
+    lastPct = pct;
   }
 
   function esc(s) {
@@ -91,45 +102,88 @@
     };
   }
 
-  // Today
-  var lastPct = 0;
-  function today() {
-    if (!app.innerHTML) show('<h1>Today</h1><p class="sub">Loading…</p>');
-    api("today").then(function (data) {
-      var items = data.items || [];
-      var gone = justDone;
-      justDone = null;
+  // The three lists
+  function tabs() {
+    return '<nav class="tabs" aria-label="Lists">' + TABS.map(function (x) {
+      var n = counts[x.key];
+      var fresh = x.key !== "deals" && n > 0;
+      return '<a href="#' + (x.key === "deals" ? "" : x.key) + '"' + (x.key === tab ? ' class="on" aria-current="page"' : "") + ">" +
+        esc(x.label) + (n ? ' <b class="' + (fresh ? "new" : "") + '">' + n + "</b>" : "") + "</a>";
+    }).join("") + "</nav>";
+  }
+  function title() { return TABS.filter(function (x) { return x.key === tab; })[0].title; }
+
+  function dealRow(it) {
+    return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
+      '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
+  }
+  function suggestionRow(s) {
+    var line = tab === "nearby"
+      ? [s.playing, s.sound].filter(Boolean).join(" · ")
+      : (s.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.why ? " · " + s.why : "");
+    return '<li data-id="' + esc(s.id) + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
+      '</span><span class="why clamp">' + esc(line) + "</span></a></li>";
+  }
+  function clear(head, line) {
+    return '<div class="clear"><b>' + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
+  }
+  function slideOut(gone, stillThere) {
+    if (!gone || stillThere) return;
+    var li = app.querySelector('li[data-id="' + CSS.escape(gone.id) + '"]');
+    if (li) setTimeout(function () { li.classList.add("out"); setTimeout(function () { li.remove(); }, 360); }, 250);
+  }
+
+  function list() {
+    if (app.getAttribute("data-tab") !== tab) show(tabs() + "<h1>" + esc(title()) + '</h1><p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", tab);
+    var sugg = api("suggestions").catch(function (e) { if (e.message === "signed out") throw e; return { ready: false, prospects: [], nearby: [], error: true }; });
+    Promise.all([api("today"), sugg]).then(function (r) {
+      var items = r[0].items || [], s = r[1];
       reasons = {};
       items.forEach(function (it) { reasons[it.deal.id] = it; });
-      // Keep the row that was just handled on screen for a moment so it can slide away.
-      var rows = items.slice();
-      if (gone && !reasons[gone.deal.id]) rows.unshift(gone);
-      var left = items.length, done = doneToday();
-      var count = left === 1 ? "1 to go" : left + " to go";
-      var html = "<h1>Today</h1>";
-      if (left) {
-        html += '<p class="sub">' + count + (done ? " · " + done + " done" : "") + "</p>" + meter(done, left) + sampleNote() +
-          '<ul class="list">' + rows.map(function (it) {
-            return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
-              '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
-          }).join("") + "</ul>";
+      counts = { deals: items.length, prospects: s.prospects.length, nearby: s.nearby.length };
+      var gone = justDone && justDone.tab === tab ? justDone : null;
+      justDone = null;
+      var html = tabs() + "<h1>" + esc(title()) + "</h1>";
+
+      if (tab === "deals") {
+        var rows = items.slice();
+        var still = gone && reasons[gone.id];
+        if (gone && !still && gone.row.deal) rows.unshift(gone.row);
+        var left = items.length, done = doneToday();
+        if (left) {
+          html += '<p class="sub">' + (left === 1 ? "1 to go" : left + " to go") + (done ? " · " + done + " done" : "") + "</p>" + meter(done, left) + sampleNote() +
+            '<ul class="list">' + rows.map(dealRow).join("") + "</ul>";
+        } else {
+          html += '<p class="sub">' + (done ? done + " done" : "&nbsp;") + "</p>" + meter(done, 0) +
+            clear("All clear", done ? "That's everyone for today." : "Nobody to contact today.");
+        }
+        show(html);
+        fillMeter();
+        slideOut(gone, still);
+        return;
+      }
+
+      var found = s[tab] || [];
+      var ids = {};
+      found.forEach(function (x) { ids[x.id] = true; });
+      var shown = found.slice();
+      if (gone && !ids[gone.id] && found.length) shown.unshift(gone.row);
+      if (!s.ready) {
+        html += '<p class="sub">&nbsp;</p>' + clear(s.error ? "Couldn't load research" : "Almost ready",
+          s.error ? "Try again in a minute." : "Research shows up here once HubSpot has a Suggested stage.");
+      } else if (!found.length) {
+        html += '<p class="sub">&nbsp;</p>' + clear("All caught up", "New research shows up here.");
       } else {
-        html += '<p class="sub">' + (done ? done + " done" : "&nbsp;") + "</p>" + meter(done, 0) +
-          '<div class="clear"><b>All clear</b><span class="why">' + (done ? "That's everyone for today." : "Nobody to contact today.") + "</span>" + sampleNote() + "</div>";
+        html += '<p class="sub">' + found.length + " new · pick what happens next</p>" + sampleNote() +
+          '<ul class="list">' + shown.map(suggestionRow).join("") + "</ul>";
       }
       show(html);
-      var start = lastPct;
-      fillMeter(start);
-      var tag = app.querySelector("[data-pct]");
-      lastPct = tag ? Number(tag.getAttribute("data-pct")) : 0;
-      if (gone) {
-        var li = app.querySelector('li[data-id="' + CSS.escape(gone.deal.id) + '"]');
-        if (li && !reasons[gone.deal.id]) setTimeout(function () { li.classList.add("out"); setTimeout(function () { li.remove(); }, 360); }, 250);
-      }
+      slideOut(gone, gone && ids[gone.id]);
     }).catch(failed);
   }
 
-  // One person
+  // One person: a deal or a research suggestion, with a draft ready for Gmail
   var DRAFT_FOR = { followup: "nudge", quiet: "nudge", renewal: "renewal", pitch: "pitch", show: "agenda" };
   function gmail(to, subject, body) {
     var q = encodeURIComponent;
@@ -137,28 +191,52 @@
       ? "googlegmail:///co?to=" + q(to) + "&subject=" + q(subject) + "&body=" + q(body)
       : "https://mail.google.com/mail/?view=cm&fs=1&to=" + q(to) + "&su=" + q(subject) + "&body=" + q(body);
   }
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; } }
+  function backLink() {
+    var x = TABS.filter(function (x) { return x.key === tab; })[0];
+    return '<a class="back" href="#' + (tab === "deals" ? "" : tab) + '">‹ ' + esc(x.label) + "</a>";
+  }
+  function goBack() { location.hash = tab === "deals" ? "" : tab; }
 
   function person(id) {
-    show('<a class="back" href="#">‹ Today</a><p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", "");
+    show(backLink() + '<p class="sub">Loading…</p>');
     api("deal", { query: "&id=" + encodeURIComponent(id) }).then(function (d) {
-      var deal = d.deal;
+      var deal = d.deal, s = d.suggestion;
       var item = reasons[deal.id];
       var c = d.contacts.filter(function (x) { return x.email; })[0];
       var drafts = d.drafts || [];
       var want = item && DRAFT_FOR[item.why];
       var i = Math.max(0, drafts.findIndex(function (x) { return x.key === want; }));
       var who = c ? esc([c.firstName, c.lastName].filter(Boolean).join(" ") || c.email) + " · " + esc(c.email) : "";
+      var row = s
+        ? { id: deal.id, name: deal.name, kind: deal.kind, why: s.why, playing: s.playing, sound: s.sound }
+        : { id: deal.id, deal: deal, reason: item ? item.reason : "" };
 
-      show('<a class="back" href="#">‹ Today</a>' +
-        "<h1>" + esc(shortName(deal.name)) + "</h1>" +
-        '<p class="meta">' + esc(item ? item.reason : d.stageName) + "</p>" +
-        (who ? '<p class="meta">' + who + "</p>" : "") +
-        (c ? "" : '<label for="to">Email</label><input id="to" type="email" placeholder="No email in HubSpot yet">') +
+      var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>";
+      if (s) {
+        var facts = [["Playing", s.playing], ["Sound", s.sound], ["Contact", [s.contactName, s.email].filter(Boolean).join(" · ")]]
+          .filter(function (f) { return f[1]; });
+        top += '<p class="meta">' + (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.section === "nearby" ? " near you" : " prospect") + "</p>" +
+          (s.why ? '<p class="lede">' + esc(s.why) + "</p>" : "") +
+          (facts.length ? '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "") +
+          (s.links.length ? '<p class="links">' + s.links.map(function (u) {
+            return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(host(u)) + " ↗</a>";
+          }).join("") + "</p>" : "");
+      } else {
+        top += '<p class="meta">' + esc(item ? item.reason : d.stageName) + "</p>" + (who ? '<p class="meta">' + who + "</p>" : "");
+      }
+      var prefill = !c && s && s.email ? s.email : "";
+
+      show(top +
+        (c ? "" : '<label for="to">Email</label><input id="to" type="email" value="' + esc(prefill) + '" placeholder="No email yet">') +
         '<label for="subject">Subject</label><input id="subject">' +
         '<label for="body">Message</label><textarea id="body"></textarea>' +
         '<a class="btn" id="go" href="#">Open in Gmail</a>' +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
-        '<button class="link" id="later" type="button">Remind me next week</button>');
+        (s
+          ? '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>'
+          : '<button class="link" id="later" type="button">Remind me next week</button>'));
 
       var subject = document.getElementById("subject"), body = document.getElementById("body"), go = document.getElementById("go");
       var toEl = document.getElementById("to");
@@ -173,6 +251,17 @@
       [subject, body, toEl].forEach(function (el) { if (el) el.addEventListener("input", sync); });
       fill();
 
+      function finished(msg, countIt) {
+        if (countIt) addDone();
+        justDone = { tab: tab, id: deal.id, row: row };
+        toast(msg);
+        goBack();
+      }
+      function busy(el, p) {
+        el.disabled = true;
+        p.catch(function (e) { el.disabled = false; el.style.pointerEvents = ""; if (e.message !== "signed out") toast(e.message); });
+      }
+
       go.onclick = function (ev) {
         if (!opened) {
           if (!to()) { ev.preventDefault(); toast("Add an email first"); return; }
@@ -183,31 +272,38 @@
         }
         ev.preventDefault();
         go.style.pointerEvents = "none";
-        api("sent", { body: { dealId: deal.id, to: to(), subject: subject.value, body: body.value } })
+        busy(go, api("sent", { body: { dealId: deal.id, to: to(), name: s ? s.contactName : "", subject: subject.value, body: body.value } })
           .then(function () {
-            addDone();
-            justDone = item || { deal: deal, reason: "" };
+            if (s) return finished("Pitched. It's in your deals now.", true);
             var left = Object.keys(reasons).length - 1;
-            toast(left > 0 ? "Sent and logged. " + left + " to go." : "Sent and logged.");
-            location.hash = "";
-          })
-          .catch(function (e) { go.style.pointerEvents = ""; if (e.message !== "signed out") toast(e.message); });
+            finished(left > 0 ? "Sent and logged. " + left + " to go." : "Sent and logged.", true);
+          }));
       };
       var other = document.getElementById("other");
       if (other) other.onclick = function () { i = (i + 1) % drafts.length; opened = false; go.textContent = "Open in Gmail"; fill(); };
-      document.getElementById("later").onclick = function () {
-        this.disabled = true;
-        api("followup", { body: { dealId: deal.id, days: 7 } })
-          .then(function () { addDone(); justDone = item || { deal: deal, reason: "" }; toast("Okay, next week then."); location.hash = ""; })
-          .catch(function (e) { if (e.message !== "signed out") toast(e.message); });
+      var later = document.getElementById("later");
+      if (later) later.onclick = function () {
+        busy(later, api("followup", { body: { dealId: deal.id, days: 7 } }).then(function () { finished("Okay, next week then.", true); }));
+      };
+      var add = document.getElementById("add");
+      if (add) add.onclick = function () {
+        busy(add, api("add", { body: { dealId: deal.id } }).then(function () { finished("Added to your deals.", false); }));
+      };
+      var skip = document.getElementById("skip");
+      if (skip) skip.onclick = function () {
+        busy(skip, api("skip", { body: { dealId: deal.id } }).then(function () { finished("Skipped. It won't come back.", false); }));
       };
       window.scrollTo(0, 0);
     }).catch(failed);
   }
 
   function route() {
-    var id = decodeURIComponent(location.hash.replace(/^#/, ""));
-    return id ? person(id) : today();
+    var h = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (!h || h === "deals" || h === "prospects" || h === "nearby") {
+      tab = h || "deals";
+      return list();
+    }
+    return person(h);
   }
 
   window.addEventListener("hashchange", route);

@@ -3,6 +3,7 @@
 //   HUBSPOT_TOKEN   HubSpot private app token
 //   CRM_PASSCODE    passcode for signing in
 //   CRM_SECRET      random text, 32+ characters, signs the sign-in cookie
+//   CRM_SUGGESTED_STAGE  optional: id of the "Suggested" deal stage (found by name otherwise)
 // Files in api/ that start with "_" are helpers, not web endpoints.
 "use strict";
 
@@ -142,6 +143,7 @@ const DEAL_PROPS = [
   "notes_last_contacted",
   "notes_last_updated",
   "num_associated_contacts",
+  "createdate",
 ];
 
 function toDeal(o) {
@@ -158,6 +160,7 @@ function toDeal(o) {
     lastContacted: p.notes_last_contacted || null,
     lastActivity: p.notes_last_updated || null,
     closeDate: p.closedate || null,
+    created: p.createdate || null,
   };
 }
 
@@ -351,6 +354,109 @@ async function updateDeal(dealId, props) {
   await hs(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, { method: "PATCH", body: JSON.stringify({ properties: props }) });
 }
 
+
+// ---------- suggestions (new prospects and artists near Shannon) ----------
+// Research lands in HubSpot as deals in a "Suggested" stage of the same pipeline,
+// with the findings in the deal description, one "Key: value" per line:
+//   Suggestion: Prospect | Nearby artist
+//   Why: one or two sentences on why they fit CDF
+//   Playing: Some Venue in Rockford IL on Mar 4 (60 miles)  (nearby artists)
+//   Sound: indie folk
+//   Contact: Sam Lee, booking@example.com
+//   Hook: a personal first line for the email, written to them
+//   Links: https://their-site.example https://instagram.example/them
+// Jason picks what happens next: pitch it, add it to his deals, or skip it.
+let suggestedCache;
+async function suggestedStageId() {
+  if (process.env.CRM_SUGGESTED_STAGE) return process.env.CRM_SUGGESTED_STAGE;
+  if (demoMode()) return demo.SUGGESTED;
+  if (suggestedCache) return suggestedCache;
+  try {
+    const p = await hs("/crm/v3/pipelines/deals/default");
+    const hit = (p.stages || []).find((s) => /^suggest/i.test(String(s.label || "").trim()));
+    if (hit) suggestedCache = String(hit.id);
+  } catch (e) {
+    console.error("crm: could not read deal stages", e.message);
+  }
+  return suggestedCache || null;
+}
+
+const RESEARCH_KEYS = { suggestion: "section", why: "why", playing: "playing", sound: "sound", contact: "contact", hook: "hook", links: "links", where: "where" };
+function parseResearch(text) {
+  const out = {};
+  const rest = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z ]{2,20}):\s*(.+?)\s*$/.exec(line);
+    const key = m && RESEARCH_KEYS[m[1].trim().toLowerCase()];
+    if (key) out[key] = m[2];
+    else if (line.trim() && !/^\s*Sponsor stage:/i.test(line)) rest.push(line.trim());
+  }
+  const contact = out.contact || "";
+  const email = (/[^\s<>()"',;:]+@[^\s<>()"',;:]+\.[a-z]{2,}/i.exec(contact) || [])[0] || "";
+  const contactName = contact.replace(email, "").replace(/[<>(),;]/g, " ").replace(/\s+/g, " ").trim();
+  return {
+    section: /near|area|local|tour/i.test(out.section || "") ? "nearby" : "prospects",
+    why: out.why || rest.join(" ").slice(0, 400),
+    playing: out.playing || "",
+    where: out.where || "",
+    sound: out.sound || "",
+    hook: out.hook || "",
+    contactName,
+    email,
+    links: String(out.links || "")
+      .split(/[\s,]+/)
+      .filter((u) => /^https:\/\/[^\s<>"'`]+$/i.test(u))
+      .slice(0, 5),
+  };
+}
+
+async function listSuggestions(deals) {
+  const stage = await suggestedStageId();
+  if (!stage) return { ready: false, prospects: [], nearby: [] };
+  const out = { ready: true, prospects: [], nearby: [] };
+  deals
+    .filter((d) => d.stageId === stage)
+    .sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))
+    .forEach((d) => {
+      const r = parseResearch(d.description);
+      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound });
+    });
+  return out;
+}
+
+// Moves a suggestion into Jason's working deals, as pitched or just added.
+function movedIn(d, pitched) {
+  if (d.deal.kind === "Sponsor") {
+    const label = pitched ? "Pitched" : "Prospect";
+    const hit = SPONSOR_STAGES.find((s) => s.label === label);
+    return { dealstage: hit.dealStage, description: withSponsorStage(d.deal.description, label) };
+  }
+  return { dealstage: pitched ? "3510901470" : "3510901469" };
+}
+function skipped(d) {
+  return { dealstage: "closedlost", description: ("Skipped suggestion " + new Date().toISOString().slice(0, 10) + ".\n" + d.deal.description).slice(0, 60000) };
+}
+
+// Adds the researched contact to HubSpot (or finds them) and links them to the deal.
+async function attachContact(dealId, email, name) {
+  if (demoMode()) return demo.attachContact(dealId, email, name);
+  const [firstname, ...last] = String(name || "").split(/\s+/).filter(Boolean);
+  let id;
+  try {
+    const c = await hs("/crm/v3/objects/contacts", {
+      method: "POST",
+      body: JSON.stringify({ properties: { email, ...(firstname ? { firstname } : {}), ...(last.length ? { lastname: last.join(" ") } : {}) } }),
+    });
+    id = c.id;
+  } catch (e) {
+    const m = /Existing ID:\s*(\d+)/i.exec(e.message);
+    if (!m) throw e;
+    id = m[1];
+  }
+  await hs(`/crm/v4/objects/contact/${encodeURIComponent(id)}/associations/default/deal/${encodeURIComponent(dealId)}`, { method: "PUT" });
+  return String(id);
+}
+
 // ---------- who to contact next ----------
 const QUIET_DAYS = 14;
 const MAX_ITEMS = 15;
@@ -415,9 +521,11 @@ function buildToday(deals, tasks, now = Date.now()) {
 function act(name) {
   return String(name).split(/\s+[—–-]\s+/)[0].trim();
 }
-function draftsFor(d) {
-  const hi = `Hi ${(d.contacts[0] && d.contacts[0].firstName) || "there"},`;
+function draftsFor(d, research) {
+  const first = (d.contacts[0] && d.contacts[0].firstName) || (research && research.contactName.split(" ")[0]) || "there";
+  const hi = `Hi ${first},`;
   const sign = "Jason\nCDF Music Group";
+  if (research) return suggestionDrafts(d, research, hi, sign);
   if (d.deal.kind === "Sponsor") {
     const brand = act(d.deal.name);
     const list = [
@@ -466,6 +574,29 @@ function draftsFor(d) {
   ];
 }
 
+function suggestionDrafts(d, r, hi, sign) {
+  const name = act(d.deal.name);
+  const hook = r.hook ? r.hook + "\n\n" : "";
+  if (d.deal.kind === "Sponsor")
+    return [
+      {
+        key: "pitch",
+        label: "First pitch",
+        subject: `${name} x CDF Music Group`,
+        body: `${hi}\n\n${hook}I run CDF Music Group, a live session and interview series with touring independent artists, filmed at our studio in northern Illinois. I think ${name} would be a great fit as a 2027 partner.\n\nCould I send a short media kit with a few options?\n\n${sign}`,
+      },
+    ];
+  const show = r.playing ? `I saw you're playing ${r.playing.replace(/\s*\([^)]*\)\s*$/, "")}. ` : "";
+  return [
+    {
+      key: "session",
+      label: "Session pitch",
+      subject: r.playing ? `${name}: a session at CDF while you're in the area?` : `${name} session at CDF?`,
+      body: `${hi}\n\n${hook}I run CDF Music Group in Shannon, IL. We film live sessions and interviews with touring independent artists. ${show}If you have a free day near northern Illinois, we'd love to host you at our studio.\n\nPast sessions are on our YouTube. Would that work?\n\n${sign}`,
+    },
+  ];
+}
+
 function hubspotDealUrl(id) {
   return demoMode() ? null : `https://app.hubspot.com/contacts/${PORTAL_ID}/record/0-3/${id}`;
 }
@@ -497,4 +628,10 @@ module.exports = {
   stageLabel,
   withSponsorStage,
   hubspotDealUrl,
+  suggestedStageId,
+  parseResearch,
+  listSuggestions,
+  movedIn,
+  skipped,
+  attachContact,
 };

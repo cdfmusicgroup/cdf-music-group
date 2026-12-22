@@ -65,3 +65,26 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .clear .why{font-size:17px}
 .clear .note{margin-top:16px}
 @media (prefers-reduced-motion:reduce){.enter,.list li.out,.meter.peak span i{animation:none!important}.meter i{transition:none!important}}
+
+/* three lists */
+.tabs{display:flex;gap:6px;margin:0 0 22px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:12px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:9px;color:var(--muted);text-decoration:none;font-size:15px;font-weight:500;transition:background .15s,color .15s,transform .12s;-webkit-tap-highlight-color:transparent}
+.tabs a:active{transform:scale(.96)}
+.tabs a.on{background:#262626;color:var(--ink)}
+.tabs b{font-weight:500;font-size:13px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#2a2a2a;color:var(--ink);display:inline-flex;align-items:center;justify-content:center}
+.tabs b.new{background:#FF3DAE;color:#0A0A0A}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* a researched suggestion */
+.lede{margin:16px 0 0;font-size:17px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:18px 0 0;font-size:15px}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.links a{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.links a:active{opacity:.6}
+.pick{display:flex;gap:10px;margin-top:12px}
+.ghost{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);font-weight:500;cursor:pointer;transition:transform .12s ease,opacity .12s ease;-webkit-tap-highlight-color:transparent}
+.ghost:active{transform:scale(.97)}
+.ghost[disabled]{opacity:.5}
+#skip{color:var(--muted)}
