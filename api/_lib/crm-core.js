@@ -366,11 +366,15 @@ async function updateDeal(dealId, props) {
 //   Hook: a personal first line for the email, written to them
 //   Links: https://their-site.example https://instagram.example/them
 // Jason picks what happens next: pitch it, add it to his deals, or skip it.
+const SUGGESTED_STAGE = "4887499486"; // "Suggested" in the Artist Booking Pipeline
 let suggestedCache;
+let suggestedChecked = false;
 async function suggestedStageId() {
   if (process.env.CRM_SUGGESTED_STAGE) return process.env.CRM_SUGGESTED_STAGE;
   if (demoMode()) return demo.SUGGESTED;
-  if (suggestedCache) return suggestedCache;
+  if (!suggestedCache) suggestedCache = SUGGESTED_STAGE; // known id; the lookup below confirms it
+  if (suggestedChecked) return suggestedCache;
+  suggestedChecked = true;
   try {
     const p = await hs("/crm/v3/pipelines/deals/default");
     const hit = (p.stages || []).find((s) => /^suggest/i.test(String(s.label || "").trim()));
