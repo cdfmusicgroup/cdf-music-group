@@ -483,7 +483,7 @@ function parseAsk(t) {
   return { id: String(t.id), ask, status, answer, leads, at: p.hs_createdate || p.hs_timestamp || null };
 }
 async function listAsks() {
-  if (demoMode()) return demo.asks();
+  if (demoMode()) return demo.asks().map(parseAsk);
   const r = await hs("/crm/v3/objects/tasks/search", {
     method: "POST",
     body: JSON.stringify({

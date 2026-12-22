@@ -118,10 +118,7 @@ function find(id) {
 
 module.exports = {
   SUGGESTED,
-  asks() {
-    const core = require("./crm-core");
-    return askList.slice().reverse().map(core.parseAsk);
-  },
+  asks: () => askList.slice().reverse(),
   addAsk(subject, text) {
     askList.push({ id: "a" + Date.now(), properties: { hs_task_subject: subject, hs_task_body: text, hs_task_status: "NOT_STARTED", hs_createdate: new Date().toISOString() } });
   },
