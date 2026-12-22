@@ -376,7 +376,7 @@ function buildToday(deals, tasks, now = Date.now()) {
       add({
         deal: d,
         why: "followup",
-        reason: late > 0 ? `Follow up was due ${late} day${late === 1 ? "" : "s"} ago: ${t.subject}` : `Follow up due today: ${t.subject}`,
+        reason: late > 0 ? `Follow up was due ${late} day${late === 1 ? "" : "s"} ago` : "Follow up due today",
         rank: 0,
       });
     }
