@@ -21,6 +21,6 @@ module.exports = async function handler(req, res) {
     return back("gmail-connected", cookies);
   } catch (e) {
     console.error("crm: gmail connect failed", e.message);
-    return back("gmail-failed");
+    return back(e.wrongAccount ? "gmail-wrong-account" : "gmail-failed", gmail.disconnectCookie());
   }
 };

@@ -61,9 +61,9 @@ async function dealView(d) {
 
 // Gmail state for this device. Sample data pretends to be connected and sends nothing.
 function gmailState(req) {
-  if (core.demoMode()) return { configured: true, connected: "sample@example.com", sample: true };
+  if (core.demoMode()) return { configured: true, connected: gmail.SEND_AS, sendAs: gmail.SEND_AS, sample: true };
   const c = gmail.connection(req);
-  return { configured: gmail.configured(), connected: c ? c.email || "your Gmail" : null };
+  return { configured: gmail.configured(), connected: c ? c.email : null, sendAs: gmail.SEND_AS };
 }
 
 // Research requests from the Ask tab, with the names of the leads each one added.
@@ -288,7 +288,8 @@ module.exports = async function handler(req, res) {
           }
           await core.updateDeal(id, core.movedIn(d, true));
         }
-        await core.logSentEmail(id, contactIds, to, subject, message);
+        // Only the Send button knows which account mailed it; Open in Gmail can't tell.
+        await core.logSentEmail(id, contactIds, to, subject, message, op === "send" ? gmail.SEND_AS : null);
         await core.addFollowUp(id, contactIds, `Follow up: ${d.deal.name}`, new Date(Date.now() + 7 * core.DAY));
       } catch (e) {
         if (op !== "send") throw e;

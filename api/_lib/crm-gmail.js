@@ -13,6 +13,11 @@ const GMAIL_COOKIE = "cdf_gmail";
 const STATE_COOKIE = "cdf_gstate";
 const SCOPES = "openid email https://www.googleapis.com/auth/gmail.send";
 const KEEP_DAYS = 400;
+// The one account the CRM sends from. Any other Google sign in is refused.
+const SEND_AS = "jason@cdfmusicgroup.com";
+function isSendAs(email) {
+  return String(email || "").trim().toLowerCase() === SEND_AS;
+}
 
 function httpError(status, message) {
   const e = new Error(message);
@@ -60,7 +65,8 @@ function redirectUri(req) {
 function connection(req) {
   if (!configured()) return null;
   const c = open(cookie(req, GMAIL_COOKIE));
-  return c && c.rt ? c : null;
+  // An older sign in from another account no longer counts; he connects again as CDF.
+  return c && c.rt && isSendAs(c.email) ? c : null;
 }
 
 // Step 1: send Jason to Google's consent screen.
@@ -75,6 +81,7 @@ function startUrl(req) {
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "false",
+    login_hint: SEND_AS,
     state,
   });
   return {
@@ -101,10 +108,23 @@ async function finish(req, code, state) {
   const t = await r.json().catch(() => ({}));
   if (!r.ok || !t.refresh_token) throw httpError(502, "Google didn't finish the Gmail sign in. Try again.");
   if (!String(t.scope || "").includes("gmail.send")) throw httpError(400, "Gmail sending wasn't allowed. Try again and tick the Gmail box.");
-  let email = "";
+  let email = "", verified = false;
   try {
-    email = JSON.parse(Buffer.from(String(t.id_token).split(".")[1], "base64url").toString("utf8")).email || "";
+    const id = JSON.parse(Buffer.from(String(t.id_token).split(".")[1], "base64url").toString("utf8"));
+    email = id.email || "";
+    verified = id.email_verified === true || id.email_verified === "true";
   } catch (e) {}
+  if (!isSendAs(email) || !verified) {
+    // Wrong account: hand the permission straight back to Google and keep nothing.
+    await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: t.refresh_token }),
+    }).catch(() => {});
+    const e = httpError(403, `That was ${email || "another account"}. Connect Gmail as ${SEND_AS}.`);
+    e.wrongAccount = true;
+    throw e;
+  }
   return [
     `${GMAIL_COOKIE}=${seal({ rt: t.refresh_token, email })}; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=${KEEP_DAYS * 86400}`,
     `${STATE_COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
@@ -178,6 +198,7 @@ async function accessToken(rt) {
 
 // Sends exactly one email from the connected Gmail. Returns Gmail's message id.
 async function send(conn, to, subject, body) {
+  if (!conn || !isSendAs(conn.email)) throw httpError(409, `Connect Gmail as ${SEND_AS} first. Nothing went out.`);
   const raw = buildMessage(conn.email, to, subject, body);
   const token = await accessToken(conn.rt);
   const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
@@ -193,4 +214,4 @@ async function send(conn, to, subject, body) {
   return out.id;
 }
 
-module.exports = { configured, connection, startUrl, finish, disconnectCookie, checkMessage, buildMessage, send, EMAIL_RE };
+module.exports = { SEND_AS, isSendAs, configured, connection, startUrl, finish, disconnectCookie, checkMessage, buildMessage, send, EMAIL_RE };
