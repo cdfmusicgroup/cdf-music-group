@@ -77,6 +77,14 @@ async function asksAbout(dealId) {
   return (await core.listAsks()).filter((a) => a.dealId === String(dealId)).slice(0, 5);
 }
 
+function dealRows(deals) {
+  return deals.map((d) => ({
+    ...d,
+    stageName: d.kind === "Sponsor" ? core.sponsorGroup(d.sponsorStage) : core.stageLabel(d.stageId),
+    open: d.kind === "Sponsor" ? core.sponsorOpen(d.sponsorStage) : core.ARTIST_STAGES.some((s) => s.id === d.stageId && s.open),
+  }));
+}
+
 // Deals Jason is working, without research suggestions waiting for his pick.
 async function workingDeals() {
   const [deals, stage] = await Promise.all([core.listDeals(), core.suggestedStageId()]);
@@ -121,6 +129,20 @@ module.exports = async function handler(req, res) {
         return res.end();
       }
       if (op === "asks") return send(res, 200, { asks: await asksWithLeads() });
+      // Everything a list screen needs in one request, from one read of the deals.
+      if (op === "screen") {
+        const deals = await workingDeals();
+        const tasks = await core.openTasks();
+        const out = { items: core.buildToday(deals.working, tasks) };
+        try {
+          out.suggestions = await core.listSuggestions(deals.all);
+        } catch (e) {
+          console.error("crm suggestions", e);
+          out.suggestions = { ready: false, prospects: [], nearby: [], inbox: [], pitched: [], bench: [], error: true };
+        }
+        if (url.searchParams.get("deals") === "1") out.deals = dealRows(deals.working);
+        return send(res, 200, out);
+      }
       if (op === "today") {
         const [deals, tasks] = await Promise.all([workingDeals(), core.openTasks()]);
         return send(res, 200, { items: core.buildToday(deals.working, tasks) });
@@ -132,11 +154,7 @@ module.exports = async function handler(req, res) {
       if (op === "deals") {
         const deals = (await workingDeals()).working;
         return send(res, 200, {
-          deals: deals.map((d) => ({
-            ...d,
-            stageName: d.kind === "Sponsor" ? core.sponsorGroup(d.sponsorStage) : core.stageLabel(d.stageId),
-            open: d.kind === "Sponsor" ? core.sponsorOpen(d.sponsorStage) : core.ARTIST_STAGES.some((s) => s.id === d.stageId && s.open),
-          })),
+          deals: dealRows(deals),
           artistStages: core.ARTIST_STAGES.map((s) => s.label),
           sponsorStages: core.SPONSOR_STAGES.map((s) => s.label),
         });
@@ -153,6 +171,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method !== "POST") throw core.httpError(405, "Not allowed.");
+    core.clearDealCache(); // any change shows on the next screen
     if (op === "gmail-disconnect") return send(res, 200, { ok: true }, { "Set-Cookie": gmail.disconnectCookie() });
     const body = await readBody(req);
     if (op === "ask") {

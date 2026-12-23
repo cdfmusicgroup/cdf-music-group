@@ -73,12 +73,8 @@
     return (data.s[key] || []).filter(function (x) { return mine(x.kind); });
   }
   function load(withDeals) {
-    var sugg = api("suggestions").catch(function (e) {
-      if (e.message === "signed out") throw e;
-      return { ready: false, prospects: [], nearby: [], inbox: [], pitched: [], bench: [], error: true };
-    });
-    return Promise.all([api("today"), sugg, withDeals ? api("deals") : null]).then(function (r) {
-      var data = { items: r[0].items || [], s: r[1], deals: r[2] ? r[2].deals : [] };
+    return api("screen", { query: withDeals ? "&deals=1" : "" }).then(function (r) {
+      var data = { items: r.items || [], s: r.suggestions || { ready: false, prospects: [], nearby: [], inbox: [], pitched: [], bench: [], error: true }, deals: r.deals || [] };
       reasons = {};
       data.items.forEach(function (it) { reasons[it.deal.id] = it; });
       return data;
@@ -129,10 +125,16 @@
     return fetch("/api/crm?op=" + op + (opts.query || ""), init).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (r.status === 401 && op !== "login") { signIn(); throw new Error("signed out"); }
-        if (!r.ok) throw new Error(data.error || "Something went wrong.");
+        if (!r.ok) throw new Error(friendly(data.error));
         return data;
       });
     });
+  }
+  // Never show raw server text. Short plain sentences pass through; anything else doesn't.
+  function friendly(msg) {
+    msg = String(msg || "");
+    if (!msg || msg.length > 160 || /[{}<>]|HubSpot \d{3}|error|Error/.test(msg)) return "That didn't load. Give it a few seconds and try again.";
+    return msg;
   }
   var t;
   function toast(msg) {
@@ -143,7 +145,7 @@
   }
   function failed(e) {
     if (e && e.message === "signed out") return;
-    app.innerHTML = '<p class="empty">' + esc(e && e.message) + '</p><button class="btn" id="retry">Try again</button>';
+    app.innerHTML = '<p class="empty">' + esc(friendly(e && e.message)) + '</p><button class="btn" id="retry">Try again</button>';
     document.getElementById("retry").onclick = route;
   }
   function sampleNote() { return demo ? '<p class="note">Sample data. Your HubSpot deals show once the token is added.</p>' : ""; }
