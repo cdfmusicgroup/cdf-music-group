@@ -50,6 +50,8 @@ async function dealView(d) {
     ...d,
     suggestion,
     stageName: suggestion ? "Suggestion" : sponsor ? core.sponsorGroup(d.deal.sponsorStage) : core.stageLabel(d.deal.stageId),
+    onBench: !suggestion && d.deal.stageId === core.REVISIT_LATER,
+    canBench: !suggestion && openDeal(d.deal),
     drafts: core.draftsFor(d, suggestion),
     asks: await asksAbout(d.deal.id),
     hubspotUrl: core.hubspotDealUrl(d.deal.id),
@@ -77,11 +79,19 @@ async function asksAbout(dealId) {
   return (await core.listAsks()).filter((a) => a.dealId === String(dealId)).slice(0, 5);
 }
 
+// Open and in play. Benched deals wait in the Bench list instead; a sponsor's renewal stays in play.
+function openDeal(d) {
+  if (d.kind === "Sponsor") {
+    const g = core.sponsorGroup(d.sponsorStage);
+    return core.sponsorOpen(d.sponsorStage) && g !== "Not now" && !(d.stageId === core.REVISIT_LATER && g !== "Renewal due");
+  }
+  return d.stageId !== core.REVISIT_LATER && core.ARTIST_STAGES.some((s) => s.id === d.stageId && s.open);
+}
 function dealRows(deals) {
   return deals.map((d) => ({
     ...d,
     stageName: d.kind === "Sponsor" ? core.sponsorGroup(d.sponsorStage) : core.stageLabel(d.stageId),
-    open: d.kind === "Sponsor" ? core.sponsorOpen(d.sponsorStage) : core.ARTIST_STAGES.some((s) => s.id === d.stageId && s.open),
+    open: openDeal(d),
   }));
 }
 
@@ -225,6 +235,14 @@ module.exports = async function handler(req, res) {
         if (!core.ARTIST_STAGES.some((s) => s.id === stage)) throw core.httpError(400, "Unknown stage.");
         await core.updateDeal(id, { dealstage: stage });
       }
+    } else if (op === "bench" && !isSuggestion) {
+      // A deal he's working: set it aside in "Revisit later", one tap from the Bench list.
+      if (d.deal.stageId === core.REVISIT_LATER) throw core.httpError(400, "That one is already on the bench.");
+      if (!openDeal(d.deal)) throw core.httpError(400, "That deal is closed already.");
+      await core.updateDeal(id, core.benchedDeal(d));
+    } else if (op === "unbench") {
+      if (d.deal.stageId !== core.REVISIT_LATER) throw core.httpError(400, "That one isn't on the bench.");
+      await core.updateDeal(id, core.unbenched(d));
     } else if (op === "add" || op === "skip" || op === "archive" || op === "bench") {
       if (!isSuggestion) throw core.httpError(400, "That one is already in your deals.");
       const r = core.parseResearch(d.deal.description);

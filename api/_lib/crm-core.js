@@ -520,7 +520,7 @@ async function listSuggestions(deals) {
     .filter((d) => d.stageId === REVISIT_LATER)
     .forEach((d) => {
       const r = parseResearch(d.description);
-      const benched = isoDay((/^\s*Benched (\d{4}-\d{2}-\d{2})/i.exec(d.description || "") || [])[1]);
+      const benched = isoDay(benchedOn(d.description));
       out.bench.push({ ...row(d, r), benched, at: benched || isoDay(d.lastActivity) || isoDay(d.created) });
     });
   out.bench.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -546,6 +546,36 @@ function archived(d) {
 // Bench: kept in "Revisit later" so it's one tap away in the Bench list.
 function benched(d) {
   return { dealstage: REVISIT_LATER, description: ("Benched " + new Date().toISOString().slice(0, 10) + ".\n" + d.deal.description).slice(0, 60000) };
+}
+
+// Bench a deal he's already working: "Revisit later", with a note of where it was so
+// "Back to deals" can put it back. Sponsors keep "Sponsor stage:" first, now "Not now".
+const BENCH_NOTE_RE = /Benched (\d{4}-\d{2}-\d{2})\.(?: Was: ([^.\n]+)\.)?[ \t]*\n?/;
+function benchedDeal(d) {
+  const today = new Date().toISOString().slice(0, 10);
+  const desc = d.deal.description || "";
+  if (d.deal.kind === "Sponsor") {
+    const was = sponsorGroup(parseSponsorStage(desc));
+    const rest = desc.replace(SPONSOR_RE, "").trim();
+    return { dealstage: REVISIT_LATER, description: withSponsorStage(`Benched ${today}. Was: ${was}.\n${rest}`, "Not now").slice(0, 60000) };
+  }
+  return { dealstage: REVISIT_LATER, description: (`Benched ${today}. Was: ${stageLabel(d.deal.stageId)}.\n${desc}`).slice(0, 60000) };
+}
+function unbenched(d) {
+  const desc = d.deal.description || "";
+  const m = BENCH_NOTE_RE.exec(desc);
+  const was = m && m[2] ? m[2].trim() : "";
+  const clean = m ? (desc.slice(0, m.index) + desc.slice(m.index + m[0].length)).trim() : desc;
+  if (d.deal.kind === "Sponsor") {
+    const hit = SPONSOR_STAGES.find((s) => s.label === was && s.open && s.dealStage !== REVISIT_LATER) || SPONSOR_STAGES[0];
+    return { dealstage: hit.dealStage, description: withSponsorStage(clean, hit.label) };
+  }
+  const hit = ARTIST_STAGES.find((s) => s.label === was && s.open && s.id !== REVISIT_LATER) || ARTIST_STAGES[0];
+  return { dealstage: hit.id, description: clean };
+}
+function benchedOn(desc) {
+  const m = BENCH_NOTE_RE.exec(desc || "");
+  return m ? m[1] : null;
 }
 
 // Adds the researched contact to HubSpot (or finds them) and links them to the deal.
@@ -859,6 +889,9 @@ module.exports = {
   movedIn,
   archived,
   benched,
+  benchedDeal,
+  unbenched,
+  REVISIT_LATER,
   skipped,
   attachContact,
   listAsks,
