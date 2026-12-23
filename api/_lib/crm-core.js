@@ -423,7 +423,7 @@ async function listSuggestions(deals) {
     .sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))
     .forEach((d) => {
       const r = parseResearch(d.description);
-      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound });
+      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound, links: r.links });
     });
   return out;
 }
@@ -470,17 +470,37 @@ async function attachContact(dealId, email, name) {
 // and then completing the task with this added to the end of its body:
 //   Answer: one or two sentences
 //   Leads: <deal id>, <deal id>
+// An ask about one person (from their screen) has its question first, then the
+// context the run needs, starting with an "About deal:" line:
+//   About deal: <deal id> (<deal name>)
+//   To: <email on screen>
+//   Draft subject: ...
+//   Draft:
+//   <message on screen>
+// Its answer may end with a rewrite that the screen offers to use:
+//   New subject: ...
+//   New draft:
+//   <message>
 const ASK_PREFIX = "CRM ask:";
+const ABOUT_RE = /\n\s*About deal:\s*(\d{1,20})/i;
 function parseAsk(t) {
   const p = t.properties || {};
   const body = strip(p.hs_task_body || "");
   const at = body.search(/\n\s*Answer:/i);
-  const ask = (at >= 0 ? body.slice(0, at) : body).trim() || String(p.hs_task_subject || "").slice(ASK_PREFIX.length).trim();
+  const head = at >= 0 ? body.slice(0, at) : body;
+  const about = ABOUT_RE.exec(head);
+  const ask = (about ? head.slice(0, about.index) : head).trim() || String(p.hs_task_subject || "").slice(ASK_PREFIX.length).trim();
   const tail = at >= 0 ? body.slice(at) : "";
-  const answer = ((/Answer:\s*([\s\S]*?)(?:\n\s*Leads:|$)/i.exec(tail) || [])[1] || "").trim();
+  const answer = ((/Answer:\s*([\s\S]*?)(?:\n\s*(?:Leads|New subject|New draft):|$)/i.exec(tail) || [])[1] || "").trim();
+  const newSubject = ((/\n\s*New subject:\s*(.*)/i.exec(tail) || [])[1] || "").trim().slice(0, 300);
+  const newDraft = ((/\n\s*New draft:\s*\n?([\s\S]*?)(?:\n\s*Leads:|$)/i.exec(tail) || [])[1] || "").trim().slice(0, 20000);
   const leads = ((/Leads:\s*(.*)/i.exec(tail) || [])[1] || "").split(/[\s,]+/).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 30);
   const status = p.hs_task_status === "COMPLETED" ? "done" : p.hs_task_status === "IN_PROGRESS" ? "working" : "queued";
-  return { id: String(t.id), ask, status, answer, leads, at: p.hs_createdate || p.hs_timestamp || null };
+  return {
+    id: String(t.id), ask, status, answer, leads, dealId: about ? about[1] : null,
+    rewrite: newDraft ? { subject: newSubject, body: newDraft } : null,
+    at: p.hs_createdate || p.hs_timestamp || null,
+  };
 }
 async function listAsks() {
   if (demoMode()) return demo.asks().map(parseAsk);
@@ -492,10 +512,15 @@ async function listAsks() {
       limit: 100,
     }),
   });
-  return r.results.filter((t) => String((t.properties || {}).hs_task_subject || "").startsWith(ASK_PREFIX)).slice(0, 15).map(parseAsk);
+  return r.results.filter((t) => String((t.properties || {}).hs_task_subject || "").startsWith(ASK_PREFIX)).map(parseAsk);
 }
-async function addAsk(text) {
-  const subject = (ASK_PREFIX + " " + text.replace(/\s+/g, " ")).slice(0, 120);
+// about: { dealId, name, to, subject, draft } when the ask is about one person.
+async function addAsk(question, about) {
+  const q = question.replace(/\s+/g, " ").trim();
+  const subject = (ASK_PREFIX + " " + (about ? about.name + ": " : "") + q).slice(0, 120);
+  const text = about
+    ? [question.trim(), "", `About deal: ${about.dealId} (${about.name})`, `To: ${about.to || "none yet"}`, `Draft subject: ${about.subject || ""}`, "Draft:", about.draft || ""].join("\n")
+    : question;
   if (demoMode()) return demo.addAsk(subject, text);
   await hs("/crm/v3/objects/tasks", {
     method: "POST",

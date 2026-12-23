@@ -120,3 +120,19 @@ a.link{text-decoration:none}
 .sig .gap{margin-top:8px}
 .check{display:flex;align-items:center;gap:8px;justify-content:center;color:var(--muted);font-size:14px;margin:12px 0 0}
 .check input{width:18px;height:18px;margin:0;accent-color:#1F6FE0}
+
+/* ask me about this person */
+.talk{margin-top:36px;padding-top:20px;border-top:1px solid var(--line)}
+.talk h2{font-size:17px;font-weight:500;margin:0 0 10px}
+.talk form{display:flex;gap:8px;align-items:flex-end}
+.talk textarea{flex:1;min-height:0;margin:0}
+.talk form .ghost{flex:none;width:auto;padding:0 18px;min-height:44px;margin:0}
+.talk .asks{margin-top:8px}
+.talk .use{margin-top:10px;width:auto;padding:0 16px;min-height:36px}
+
+/* Instagram and Spotify on lead rows */
+.list li.has-quick{border-bottom:1px solid var(--line)}
+.list li.has-quick > a{padding-bottom:8px;border-bottom:0}
+.list .links.quick{margin:0 0 14px;gap:6px}
+.list .links.quick a{display:inline-block;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px}
+.links a.search{color:var(--muted);border-style:dashed}

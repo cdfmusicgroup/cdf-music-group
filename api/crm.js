@@ -51,6 +51,7 @@ async function dealView(d) {
     suggestion,
     stageName: suggestion ? "Suggestion" : sponsor ? core.sponsorGroup(d.deal.sponsorStage) : core.stageLabel(d.deal.stageId),
     drafts: core.draftsFor(d, suggestion),
+    asks: await asksAbout(d.deal.id),
     hubspotUrl: core.hubspotDealUrl(d.deal.id),
   };
 }
@@ -62,11 +63,18 @@ function gmailState(req) {
   return { configured: gmail.configured(), connected: c ? c.email || "your Gmail" : null };
 }
 
-// Research requests, with the names of the leads each one added.
+// Research requests from the Ask tab, with the names of the leads each one added.
 async function asksWithLeads() {
   const [asks, deals] = await Promise.all([core.listAsks(), core.listDeals()]);
   const byId = new Map(deals.map((d) => [d.id, d]));
-  return asks.map((a) => ({ ...a, leads: a.leads.filter((id) => byId.has(id)).map((id) => ({ id, name: byId.get(id).name })) }));
+  return asks
+    .filter((a) => !a.dealId)
+    .slice(0, 15)
+    .map((a) => ({ ...a, leads: a.leads.filter((id) => byId.has(id)).map((id) => ({ id, name: byId.get(id).name })) }));
+}
+// Questions about one person, asked from their screen, newest first.
+async function asksAbout(dealId) {
+  return (await core.listAsks()).filter((a) => a.dealId === String(dealId)).slice(0, 5);
 }
 
 // Deals Jason is working, without research suggestions waiting for his pick.
@@ -149,6 +157,19 @@ module.exports = async function handler(req, res) {
     const body = await readBody(req);
     if (op === "ask") {
       const ask = String(body.text == null ? "" : body.text).trim().slice(0, 1500);
+      if (body.dealId) {
+        // A question about one person: keep what's on screen with it so the answer fits.
+        if (ask.length < 3) throw core.httpError(400, "Type your question first.");
+        const d = await loadDeal(text(body.dealId, 40));
+        await core.addAsk(ask, {
+          dealId: d.deal.id,
+          name: d.deal.name,
+          to: text(body.to, 320),
+          subject: text(body.subject, 300),
+          draft: String(body.body == null ? "" : body.body).slice(0, 6000),
+        });
+        return send(res, 200, { asks: await asksAbout(d.deal.id) });
+      }
       if (ask.length < 8) throw core.httpError(400, "Say a bit more about what to research.");
       await core.addAsk(ask);
       return send(res, 200, { asks: await asksWithLeads() });

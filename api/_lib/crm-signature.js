@@ -15,10 +15,10 @@ const SIGNATURE = {
   ],
 };
 
-// Plain text, for Gmail's compose link and the text part of sent mail.
+// Plain text, laid out the way Gmail writes his signature as text.
 function signatureText() {
   const s = SIGNATURE;
-  return ["--", s.name, s.title, s.company, s.email, s.site.label, ...s.social.map((x) => `${x.label}: ${x.url}`)].join("\n");
+  return [s.name, s.title, s.company, "", s.email, s.site.label, "", ...s.social.map((x) => `${x.label} <${x.url}>`)].join("\n");
 }
 
 function esc(v) {
