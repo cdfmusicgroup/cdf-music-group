@@ -57,6 +57,15 @@ const store = [
     id: "1008", name: "Old Example — Artist Session", stageId: "3512349427", kind: "Artist",
     description: "Session done in October.", lastContacted: ago(70), lastActivity: ago(70), closeDate: ago(70),
     contacts: [], companies: [], timeline: [],
+  },  {
+    id: "1009", name: "Example Folk Conference 2027 — Media pass", stageId: "3510901470", kind: "Event",
+    description: "Asked for a media pass in November. They said applications open in January.", lastContacted: ago(30), lastActivity: ago(30), closeDate: null,
+    contacts: [{ id: "c9", firstName: "Lee", lastName: "Example", email: "press@example.org", role: "media" }], companies: [], timeline: [],
+  },
+  {
+    id: "1010", name: "Sample Summer Fest 2027 — Media credentials", stageId: "3510901473", kind: "Event",
+    description: "Credentials approved.", lastContacted: ago(5), lastActivity: ago(5), closeDate: null,
+    contacts: [], companies: [], timeline: [],
   },
 ];
 

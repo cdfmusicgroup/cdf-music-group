@@ -149,7 +149,10 @@ const DEAL_PROPS = [
 function toDeal(o) {
   const p = o.properties || {};
   const description = p.description || "";
-  const kind = String(p.deal_type2 || "").toLowerCase() === "sponsor" ? "Sponsor" : "Artist";
+  // Deal Type2 sorts deals into three sides: Sponsor, Event (festivals, conferences,
+  // media passes) and everything else as Artist.
+  const type = String(p.deal_type2 || "").toLowerCase();
+  const kind = type === "sponsor" ? "Sponsor" : /^(event|media)/.test(type) ? "Event" : "Artist";
   return {
     id: String(o.id),
     name: p.dealname || "(no name)",
@@ -634,6 +637,7 @@ function buildToday(deals, tasks, now = Date.now()) {
     } else {
       if (!artistOpen(d.stageId) || d.stageId === REVISIT_LATER) continue;
       if (d.stageId === CONFIRMED) {
+        if (d.kind === "Event") continue; // confirmed passes need nothing from him
         const until = d.closeDate ? Math.ceil((Date.parse(d.closeDate) - now) / DAY) : null;
         const touchedRecently = quiet !== null && quiet < 3;
         if (until !== null && until >= 0 && until <= 7 && !touchedRecently)
@@ -655,6 +659,17 @@ function draftsFor(d, research) {
   const hi = `Hi ${first},`;
   const sign = "Jason"; // the full signature is added when it goes out
   if (research) return suggestionDrafts(d, research, hi, sign);
+  if (d.deal.kind === "Event") {
+    const event = act(d.deal.name);
+    return [
+      {
+        key: "nudge",
+        label: "Follow up",
+        subject: `Media credentials: ${event}`,
+        body: `${hi}\n\nChecking back on my media credential request for ${event}. CDF Music Group films live sessions and interviews with independent artists, and we'd love to cover it this year.\n\nIs there anything else you need from me?\n\n${sign}`,
+      },
+    ];
+  }
   if (d.deal.kind === "Sponsor") {
     const brand = act(d.deal.name);
     const list = [
@@ -706,6 +721,15 @@ function draftsFor(d, research) {
 function suggestionDrafts(d, r, hi, sign) {
   const name = act(d.deal.name);
   const hook = r.hook ? r.hook + "\n\n" : "";
+  if (d.deal.kind === "Event")
+    return [
+      {
+        key: "pitch",
+        label: "Credential request",
+        subject: `Media credentials: CDF Music Group at ${name}`,
+        body: `${hi}\n\n${hook}I run CDF Music Group, a live session and interview series with independent artists, based in northern Illinois. We'd love to cover ${name} this year with interviews and short performance clips.\n\nCould you tell me how to apply for media credentials?\n\n${sign}`,
+      },
+    ];
   if (d.deal.kind === "Sponsor")
     return [
       {
