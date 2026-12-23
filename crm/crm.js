@@ -11,8 +11,9 @@
   var gm = { configured: false, connected: null }; // Gmail sending on this device
   var sig = null; // Jason's email signature, from the server
   // Whether Open in Gmail adds the signature to the text (Gmail may add its own).
-  function sigInGmail() { try { return localStorage.getItem("cdf-crm-sig-gmail") !== "off"; } catch (e) { return true; } }
-  function setSigInGmail(on) { try { localStorage.setItem("cdf-crm-sig-gmail", on ? "on" : "off"); } catch (e) {} }
+  // Off by default: Gmail adds his own signature to the draft, exactly as he set it up.
+  function sigInGmail() { try { return localStorage.getItem("cdf-crm-sig-text") === "on"; } catch (e) { return false; } }
+  function setSigInGmail(on) { try { localStorage.setItem("cdf-crm-sig-text", on ? "on" : "off"); } catch (e) {} }
   function sigCard() {
     if (!sig) return "";
     return '<div class="sig" aria-label="Signature"><b>' + esc(sig.name) + "</b><span>" + esc(sig.title) + "</span><span>" + esc(sig.company) + "</span>" +
@@ -129,12 +130,28 @@
     return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
       '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
   }
+  // Instagram and Spotify for an artist, so streams are one tap away. With no Spotify
+  // link from the research, Spotify's own search for the name stands in.
+  function quick(s, long) {
+    if (s.kind === "Sponsor") return [];
+    var links = s.links || [];
+    var ig = links.filter(function (u) { return host(u) === "Instagram"; })[0];
+    var sp = links.filter(function (u) { return host(u) === "Spotify"; })[0];
+    var out = [];
+    if (ig) out.push({ url: ig, label: "Instagram" });
+    out.push(sp ? { url: sp, label: "Spotify" } : { url: "https://open.spotify.com/search/" + encodeURIComponent(shortName(s.name)), label: long ? "Search Spotify" : "Spotify", search: true });
+    return out;
+  }
+  function chip(x) {
+    return '<a class="' + (x.search ? "search" : "") + '" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.label) + (x.search ? " ⌕" : " ↗") + "</a>";
+  }
   function suggestionRow(s) {
     var line = tab === "nearby"
       ? [s.playing, s.sound].filter(Boolean).join(" · ")
       : (s.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.why ? " · " + s.why : "");
-    return '<li data-id="' + esc(s.id) + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
-      '</span><span class="why clamp">' + esc(line) + "</span></a></li>";
+    var q = quick(s, false);
+    return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
+      '</span><span class="why clamp">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
   }
   function clear(head, line) {
     return '<div class="clear"><b>' + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
@@ -255,7 +272,6 @@
       return SITES[h] || (/\.bandcamp\.com$/.test(h) ? "Bandcamp" : h);
     } catch (e) { return u; }
   }
-  function linkRank(u) { var n = host(u); return n === "Instagram" ? 0 : n === "Spotify" ? 1 : 2; }
   function backLink() {
     var x = TABS.filter(function (x) { return x.key === tab; })[0];
     return '<a class="back" href="#' + (tab === "deals" ? "" : tab) + '">‹ ' + esc(x.label) + "</a>";
@@ -284,9 +300,13 @@
         top += '<p class="meta">' + (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.section === "nearby" ? " near you" : " prospect") + "</p>" +
           (s.why ? '<p class="lede">' + esc(s.why) + "</p>" : "") +
           (facts.length ? '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "") +
-          (s.links.length ? '<p class="links">' + s.links.slice().sort(function (a, b) { return linkRank(a) - linkRank(b); }).map(function (u) {
-            return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(host(u)) + " ↗</a>";
-          }).join("") + "</p>" : "");
+          (function () {
+            var q = quick({ kind: deal.kind, name: deal.name, links: s.links }, true);
+            var rest = s.links.filter(function (u) { var h = host(u); return h !== "Instagram" && h !== "Spotify"; })
+              .map(function (u) { return { url: u, label: host(u) }; });
+            var all = q.concat(rest);
+            return all.length ? '<p class="links">' + all.map(chip).join("") + "</p>" : "";
+          })();
       } else {
         top += '<p class="meta">' + esc(item ? item.reason : d.stageName) + "</p>" + (who ? '<p class="meta">' + who + "</p>" : "");
       }
@@ -297,12 +317,12 @@
         (c ? "" : '<label for="to">Email</label><input id="to" type="email" value="' + esc(prefill) + '" placeholder="No email yet">') +
         '<label for="subject">Subject</label><input id="subject">' +
         '<label for="body">Message</label><textarea id="body"></textarea>' +
-        (sig ? '<p class="siglabel">Signature, added when it goes out</p>' + sigCard() : "") +
+        (sig ? '<p class="siglabel">' + (gm.connected ? "Your signature, added when you send" : "Your signature. Gmail adds it to the draft") + "</p>" + sigCard() : "") +
         (gm.connected
           ? '<button class="btn" id="send" type="button">Send</button><p class="from">From ' + esc(gm.connected) + "</p>" +
             '<a class="link" id="go" href="#">Open in Gmail instead</a>'
           : '<a class="btn" id="go" href="#">Open in Gmail</a>' +
-            (sig ? '<label class="check"><input type="checkbox" id="sigon"' + (sigInGmail() ? " checked" : "") + "> Put my signature in the Gmail draft</label>" : "") +
+            (sig ? '<label class="check"><input type="checkbox" id="sigon"' + (sigInGmail() ? " checked" : "") + "> Gmail doesn't add it? Put it in as text</label>" : "") +
             (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s

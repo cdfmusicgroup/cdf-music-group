@@ -12,14 +12,13 @@ const SIGNATURE = {
     { label: "YouTube", url: "https://www.youtube.com/@CDFmusicgroup" },
     { label: "Instagram", url: "https://www.instagram.com/cdfmusicgroup" },
     { label: "Facebook", url: "https://www.facebook.com/profile.php?id=61581557305077" },
-    { label: "Spotify", url: "https://open.spotify.com/show/1cUt0AZMlUQqe6rze3kmJK" },
   ],
 };
 
-// Plain text, for Gmail's compose link and the text part of sent mail.
+// Plain text, laid out the way Gmail writes his signature as text.
 function signatureText() {
   const s = SIGNATURE;
-  return ["--", s.name, s.title, s.company, s.email, s.site.label, ...s.social.map((x) => `${x.label}: ${x.url}`)].join("\n");
+  return [s.name, s.title, s.company, "", s.email, s.site.label, "", ...s.social.map((x) => `${x.label} <${x.url}>`)].join("\n");
 }
 
 function esc(v) {

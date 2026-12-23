@@ -423,7 +423,7 @@ async function listSuggestions(deals) {
     .sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))
     .forEach((d) => {
       const r = parseResearch(d.description);
-      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound });
+      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound, links: r.links });
     });
   return out;
 }
