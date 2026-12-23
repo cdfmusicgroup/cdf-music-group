@@ -118,20 +118,54 @@ function httpError(status, message) {
   return e;
 }
 
+// HubSpot allows only a few search calls per second on the Free plan, and a burst of
+// them comes back as 429. So searches go out one at a time with a short gap, every call
+// retries a 429 after the wait HubSpot asks for, and Jason never sees HubSpot's raw text.
+const SEARCH_GAP_MS = 260;
+let searchChain = Promise.resolve();
+function nextSearchSlot() {
+  const slot = searchChain.then(() => wait(SEARCH_GAP_MS));
+  searchChain = slot.catch(() => {});
+  return searchChain;
+}
+function wait(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+const BUSY = "HubSpot is busy for a moment. Try again in a few seconds.";
+const DOWN = "HubSpot didn't answer just now. Try again in a moment.";
+
 async function hs(path, init = {}) {
-  const res = await fetch(HS + path, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${process.env.HUBSPOT_TOKEN}`,
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw httpError(res.status === 404 ? 404 : 502, `HubSpot ${res.status}: ${text.slice(0, 300)}`);
+  const isSearch = /\/search(\?|$)/.test(path);
+  for (let attempt = 0; ; attempt++) {
+    if (isSearch) await nextSearchSlot();
+    let res;
+    try {
+      res = await fetch(HS + path, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${process.env.HUBSPOT_TOKEN}`,
+          "Content-Type": "application/json",
+          ...(init.headers || {}),
+        },
+      });
+    } catch (e) {
+      if (attempt < 2) { await wait(400 * (attempt + 1)); continue; }
+      console.error("crm: HubSpot unreachable", path, e.message);
+      throw httpError(503, DOWN);
+    }
+    if (res.status === 429 && attempt < 4) {
+      const after = Number(res.headers.get("retry-after"));
+      await wait(after > 0 ? Math.min(after * 1000, 5000) : 600 * 2 ** attempt + Math.floor(Math.random() * 200));
+      continue;
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.error("crm: HubSpot", res.status, path, text.slice(0, 300));
+      if (res.status === 404) throw httpError(404, "That record isn't in HubSpot anymore.");
+      throw httpError(res.status === 429 ? 503 : 502, res.status === 429 ? BUSY : DOWN);
+    }
+    return res.status === 204 ? null : res.json();
   }
-  return res.status === 204 ? null : res.json();
 }
 
 const DEAL_PROPS = [
@@ -167,11 +201,25 @@ function toDeal(o) {
   };
 }
 
+// One read of every deal is shared by all the lists on a screen, and kept for a short
+// while so that moving between screens doesn't search HubSpot again. Any change clears it.
+const DEALS_TTL_MS = 20000;
+let dealsCache = null; // { at, promise }
+function clearDealCache() {
+  dealsCache = null;
+}
 async function listDeals() {
   if (demoMode()) return demo.deals();
+  if (dealsCache && Date.now() - dealsCache.at < DEALS_TTL_MS) return dealsCache.promise;
+  const promise = readAllDeals();
+  dealsCache = { at: Date.now(), promise };
+  promise.catch(() => { if (dealsCache && dealsCache.promise === promise) dealsCache = null; });
+  return promise;
+}
+async function readAllDeals() {
   const out = [];
   let after;
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < 20; page++) {
     const r = await hs("/crm/v3/objects/deals/search", {
       method: "POST",
       body: JSON.stringify({
@@ -779,6 +827,7 @@ function hubspotDealUrl(id) {
 
 module.exports = {
   DAY,
+  clearDealCache,
   ARTIST_STAGES,
   SPONSOR_STAGES,
   configured,
