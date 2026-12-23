@@ -162,3 +162,4 @@ a.link{text-decoration:none}
 .secs a::after{content:"›";position:absolute;right:4px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:24px}
 .why.hot{color:#2D8FFF}
 .pick.three .ghost{min-width:0;padding:0 8px}
+.btn.connect{margin-top:14px}
