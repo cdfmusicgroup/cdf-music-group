@@ -149,7 +149,10 @@ const DEAL_PROPS = [
 function toDeal(o) {
   const p = o.properties || {};
   const description = p.description || "";
-  const kind = String(p.deal_type2 || "").toLowerCase() === "sponsor" ? "Sponsor" : "Artist";
+  // Deal Type2 sorts deals into three sides: Sponsor, Event (festivals, conferences,
+  // media passes) and everything else as Artist.
+  const type = String(p.deal_type2 || "").toLowerCase();
+  const kind = type === "sponsor" ? "Sponsor" : /^(event|media)/.test(type) ? "Event" : "Artist";
   return {
     id: String(o.id),
     name: p.dealname || "(no name)",
@@ -366,6 +369,20 @@ async function updateDeal(dealId, props) {
 //   Hook: a personal first line for the email, written to them
 //   Links: https://their-site.example https://instagram.example/them
 // Jason picks what happens next: pitch it, add it to his deals, or skip it.
+//
+// The Inbox uses the same stage. A sweep of his HubSpot artist form and his Gmail
+// adds one deal per artist, with these lines (plus Contact, Sound, Links as above):
+//   Suggestion: Inbox            an artist who reached out (form or email)
+//   Source: Form | Email
+//   Received: 2026-12-20         date of their form entry or newest email to him
+//   Where: Madison WI            their home base
+//   Message: one or two sentences, in your own words, on what they asked for
+// or, for a bigger artist he emailed first:
+//   Suggestion: Pitched
+//   Last emailed: 2026-12-10     his newest email to them
+//   Replied: no | 2026-12-12     date of their newest reply, if any
+// Inbox and Pitched get Archive (Closed Lost), Bench ("Revisit later") or Add to deals.
+// The Bench list is every deal in "Revisit later".
 const SUGGESTED_STAGE = "4887499486"; // "Suggested" in the Artist Booking Pipeline
 let suggestedCache;
 let suggestedChecked = false;
@@ -385,7 +402,21 @@ async function suggestedStageId() {
   return suggestedCache || null;
 }
 
-const RESEARCH_KEYS = { suggestion: "section", why: "why", playing: "playing", sound: "sound", contact: "contact", hook: "hook", links: "links", where: "where" };
+const RESEARCH_KEYS = {
+  suggestion: "section", why: "why", playing: "playing", sound: "sound", contact: "contact", hook: "hook", links: "links", where: "where",
+  source: "source", received: "received", message: "message", "last emailed": "emailed", replied: "replied",
+};
+const MARK_RE = /^\s*(Sponsor stage:|Skipped suggestion|Archived \d|Benched \d)/i;
+function sectionOf(v) {
+  if (/inbox|inbound|reached out|form/i.test(v)) return "inbox";
+  if (/pitch/i.test(v)) return "pitched";
+  if (/near|area|local|tour/i.test(v)) return "nearby";
+  return "prospects";
+}
+function isoDay(v) {
+  const m = /(\d{4}-\d{2}-\d{2})/.exec(String(v || ""));
+  return m ? m[1] : "";
+}
 function parseResearch(text) {
   const out = {};
   const rest = [];
@@ -393,13 +424,18 @@ function parseResearch(text) {
     const m = /^\s*([A-Za-z ]{2,20}):\s*(.+?)\s*$/.exec(line);
     const key = m && RESEARCH_KEYS[m[1].trim().toLowerCase()];
     if (key) out[key] = m[2];
-    else if (line.trim() && !/^\s*Sponsor stage:/i.test(line)) rest.push(line.trim());
+    else if (line.trim() && !MARK_RE.test(line)) rest.push(line.trim());
   }
   const contact = out.contact || "";
   const email = (/[^\s<>()"',;:]+@[^\s<>()"',;:]+\.[a-z]{2,}/i.exec(contact) || [])[0] || "";
   const contactName = contact.replace(email, "").replace(/[<>(),;]/g, " ").replace(/\s+/g, " ").trim();
   return {
-    section: /near|area|local|tour/i.test(out.section || "") ? "nearby" : "prospects",
+    section: sectionOf(out.section || ""),
+    source: /form/i.test(out.source || "") ? "form" : /mail/i.test(out.source || "") ? "email" : "",
+    received: isoDay(out.received),
+    message: String(out.message || "").slice(0, 600),
+    emailed: isoDay(out.emailed),
+    replied: isoDay(out.replied),
     why: out.why || rest.join(" ").slice(0, 400),
     playing: out.playing || "",
     where: out.where || "",
@@ -416,15 +452,30 @@ function parseResearch(text) {
 
 async function listSuggestions(deals) {
   const stage = await suggestedStageId();
-  if (!stage) return { ready: false, prospects: [], nearby: [] };
-  const out = { ready: true, prospects: [], nearby: [] };
+  const out = { ready: Boolean(stage), prospects: [], nearby: [], inbox: [], pitched: [], bench: [] };
+  const row = (d, r) => ({
+    id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound, links: r.links,
+    source: r.source, received: r.received, message: r.message, emailed: r.emailed, replied: r.replied,
+  });
+  if (stage)
+    deals
+      .filter((d) => d.stageId === stage)
+      .sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))
+      .forEach((d) => {
+        const r = parseResearch(d.description);
+        out[r.section].push(row(d, r));
+      });
+  // Newest reach outs first; pitched artists who replied go to the top.
+  out.inbox.sort((a, b) => String(b.received).localeCompare(String(a.received)));
+  out.pitched.sort((a, b) => Boolean(b.replied) - Boolean(a.replied) || String(b.replied || b.emailed).localeCompare(String(a.replied || a.emailed)));
   deals
-    .filter((d) => d.stageId === stage)
-    .sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")))
+    .filter((d) => d.stageId === REVISIT_LATER)
     .forEach((d) => {
       const r = parseResearch(d.description);
-      out[r.section].push({ id: d.id, name: d.name, kind: d.kind, why: r.why, playing: r.playing, where: r.where, sound: r.sound, links: r.links });
+      const benched = isoDay((/^\s*Benched (\d{4}-\d{2}-\d{2})/i.exec(d.description || "") || [])[1]);
+      out.bench.push({ ...row(d, r), benched, at: benched || isoDay(d.lastActivity) || isoDay(d.created) });
     });
+  out.bench.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return out;
 }
 
@@ -439,6 +490,14 @@ function movedIn(d, pitched) {
 }
 function skipped(d) {
   return { dealstage: "closedlost", description: ("Skipped suggestion " + new Date().toISOString().slice(0, 10) + ".\n" + d.deal.description).slice(0, 60000) };
+}
+// Archive: out of the Inbox for good. The deal and contact stay in HubSpot as Closed Lost.
+function archived(d) {
+  return { dealstage: "closedlost", description: ("Archived " + new Date().toISOString().slice(0, 10) + ".\n" + d.deal.description).slice(0, 60000) };
+}
+// Bench: kept in "Revisit later" so it's one tap away in the Bench list.
+function benched(d) {
+  return { dealstage: REVISIT_LATER, description: ("Benched " + new Date().toISOString().slice(0, 10) + ".\n" + d.deal.description).slice(0, 60000) };
 }
 
 // Adds the researched contact to HubSpot (or finds them) and links them to the deal.
@@ -578,6 +637,7 @@ function buildToday(deals, tasks, now = Date.now()) {
     } else {
       if (!artistOpen(d.stageId) || d.stageId === REVISIT_LATER) continue;
       if (d.stageId === CONFIRMED) {
+        if (d.kind === "Event") continue; // confirmed passes need nothing from him
         const until = d.closeDate ? Math.ceil((Date.parse(d.closeDate) - now) / DAY) : null;
         const touchedRecently = quiet !== null && quiet < 3;
         if (until !== null && until >= 0 && until <= 7 && !touchedRecently)
@@ -599,6 +659,17 @@ function draftsFor(d, research) {
   const hi = `Hi ${first},`;
   const sign = "Jason"; // the full signature is added when it goes out
   if (research) return suggestionDrafts(d, research, hi, sign);
+  if (d.deal.kind === "Event") {
+    const event = act(d.deal.name);
+    return [
+      {
+        key: "nudge",
+        label: "Follow up",
+        subject: `Media credentials: ${event}`,
+        body: `${hi}\n\nChecking back on my media credential request for ${event}. CDF Music Group films live sessions and interviews with independent artists, and we'd love to cover it this year.\n\nIs there anything else you need from me?\n\n${sign}`,
+      },
+    ];
+  }
   if (d.deal.kind === "Sponsor") {
     const brand = act(d.deal.name);
     const list = [
@@ -650,6 +721,15 @@ function draftsFor(d, research) {
 function suggestionDrafts(d, r, hi, sign) {
   const name = act(d.deal.name);
   const hook = r.hook ? r.hook + "\n\n" : "";
+  if (d.deal.kind === "Event")
+    return [
+      {
+        key: "pitch",
+        label: "Credential request",
+        subject: `Media credentials: CDF Music Group at ${name}`,
+        body: `${hi}\n\n${hook}I run CDF Music Group, a live session and interview series with independent artists, based in northern Illinois. We'd love to cover ${name} this year with interviews and short performance clips.\n\nCould you tell me how to apply for media credentials?\n\n${sign}`,
+      },
+    ];
   if (d.deal.kind === "Sponsor")
     return [
       {
@@ -657,6 +737,24 @@ function suggestionDrafts(d, r, hi, sign) {
         label: "First pitch",
         subject: `${name} x CDF Music Group`,
         body: `${hi}\n\n${hook}I run CDF Music Group, a live session and interview series with touring independent artists, filmed at our studio in northern Illinois. I think ${name} would be a great fit as a 2027 partner.\n\nCould I send a short media kit with a few options?\n\n${sign}`,
+      },
+    ];
+  if (r.section === "inbox")
+    return [
+      {
+        key: "reply",
+        label: "Reply",
+        subject: r.source === "form" ? "Your CDF session submission" : `${name} and CDF Music Group`,
+        body: `${hi}\n\n${hook}Thanks for reaching out about a session with CDF Music Group. I'd love to hear where you're headed in 2027. Will you be playing anywhere near northern Illinois?\n\n${sign}`,
+      },
+    ];
+  if (r.section === "pitched")
+    return [
+      {
+        key: "followup",
+        label: "Follow up",
+        subject: `${name} session at CDF?`,
+        body: `${hi}\n\n${hook}Following up on my last note${r.emailed ? " from " + shortDay(r.emailed) : ""}. We'd still love to film a live session with ${name} at our studio in Shannon, IL, whenever a tour brings you near northern Illinois.\n\nWould a date in 2027 work?\n\n${sign}`,
       },
     ];
   const show = r.playing ? `I saw you're playing ${r.playing.replace(/\s*\([^)]*\)\s*$/, "")}. ` : "";
@@ -668,6 +766,11 @@ function suggestionDrafts(d, r, hi, sign) {
       body: `${hi}\n\n${hook}I run CDF Music Group in Shannon, IL. We film live sessions and interviews with touring independent artists. ${show}If you have a free day near northern Illinois, we'd love to host you at our studio.\n\nPast sessions are on our YouTube. Would that work?\n\n${sign}`,
     },
   ];
+}
+
+function shortDay(iso) {
+  const d = new Date(iso + "T12:00:00Z");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function hubspotDealUrl(id) {
@@ -705,6 +808,8 @@ module.exports = {
   parseResearch,
   listSuggestions,
   movedIn,
+  archived,
+  benched,
   skipped,
   attachContact,
   listAsks,

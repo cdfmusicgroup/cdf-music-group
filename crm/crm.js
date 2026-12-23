@@ -20,17 +20,70 @@
       '<span class="gap">' + esc(sig.email) + "</span><span>" + esc(sig.site.label) + '</span><span class="gap">' +
       sig.social.map(function (x) { return esc(x.label); }).join(" · ") + "</span></div>";
   }
-  var tab = "deals"; // the list you were last on
+  // Where you are: home (two big buttons), one side (Artists or Sponsors), or one list on that side.
+  var place = { area: "", sec: "" };
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
-  var counts = { deals: null, prospects: null, nearby: null };
-  var justDone = null; // { tab, id, row } handled a moment ago, slides out of its list
-
-  var TABS = [
-    { key: "deals", label: "Deals", title: "Current deals" },
-    { key: "prospects", label: "Prospects", title: "New prospects" },
-    { key: "nearby", label: "Nearby", title: "Artists near you" },
-    { key: "ask", label: "Ask", title: "Ask Claude" },
-  ];
+  var justDone = null; // { hash, id, row } handled a moment ago, slides out of its list
+  var AREAS = {
+    artists: {
+      label: "Artists",
+      kind: "Artist",
+      sections: [
+        { key: "today", label: "Contact today", sub: "Deals with a next step due" },
+        { key: "inbox", label: "Came to you", sub: "Your artist form and emails to you", fresh: true },
+        { key: "pitched", label: "You pitched", sub: "Artists you emailed first" },
+        { key: "nearby", label: "Near you", sub: "Touring close to Shannon", fresh: true },
+        { key: "prospects", label: "Prospects", sub: "Artists I researched for you", fresh: true },
+        { key: "bench", label: "Bench", sub: "Artists to revisit later" },
+      ],
+    },
+    sponsors: {
+      label: "Sponsors",
+      kind: "Sponsor",
+      sections: [
+        { key: "today", label: "Contact today", sub: "Sponsor deals with a next step due" },
+        { key: "prospects", label: "Prospects", sub: "Brands I researched for you", fresh: true },
+        { key: "bench", label: "Bench", sub: "Sponsors to revisit later" },
+      ],
+    },
+    events: {
+      label: "Events & Media",
+      kind: "Event",
+      sections: [
+        { key: "today", label: "Contact today", sub: "Requests with a next step due" },
+        { key: "open", label: "All requests", sub: "Festivals, conferences and media passes" },
+        { key: "prospects", label: "Ideas", sub: "Events I found for you", fresh: true },
+        { key: "bench", label: "Bench", sub: "Events to revisit later" },
+      ],
+    },
+  };
+  function sectionOf(area, key) { return AREAS[area] && AREAS[area].sections.filter(function (x) { return x.key === key; })[0]; }
+  function hashOf(area, sec) { return area ? area + (sec ? "/" + sec : "") : ""; }
+  function curHash() { return hashOf(place.area, place.sec); }
+  function day(iso) {
+    if (!iso) return "";
+    var d = new Date(iso + "T12:00:00Z");
+    return isNaN(d) ? iso : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  }
+  // One side's share of everything: today's deals and each research list.
+  function pick(data, area, key) {
+    function mine(kind) { return (kind || "Artist") === AREAS[area].kind; }
+    if (key === "open") return (data.deals || []).filter(function (d) { return mine(d.kind) && d.open; });
+    if (key === "today") return data.items.filter(function (it) { return mine(it.deal.kind); });
+    return (data.s[key] || []).filter(function (x) { return mine(x.kind); });
+  }
+  function load(withDeals) {
+    var sugg = api("suggestions").catch(function (e) {
+      if (e.message === "signed out") throw e;
+      return { ready: false, prospects: [], nearby: [], inbox: [], pitched: [], bench: [], error: true };
+    });
+    return Promise.all([api("today"), sugg, withDeals ? api("deals") : null]).then(function (r) {
+      var data = { items: r[0].items || [], s: r[1], deals: r[2] ? r[2].deals : [] };
+      reasons = {};
+      data.items.forEach(function (it) { reasons[it.deal.id] = it; });
+      return data;
+    });
+  }
 
   // How many people were handled today, kept on this phone only, for the level meter.
   function dayKey() { return "cdf-crm-done-" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
@@ -115,25 +168,20 @@
     };
   }
 
-  // The three lists
-  function tabs() {
-    return '<nav class="tabs" aria-label="Lists">' + TABS.map(function (x) {
-      var n = counts[x.key];
-      var fresh = (x.key === "prospects" || x.key === "nearby") && n > 0;
-      return '<a href="#' + (x.key === "deals" ? "" : x.key) + '"' + (x.key === tab ? ' class="on" aria-current="page"' : "") + ">" +
-        esc(x.label) + (n ? ' <b class="' + (fresh ? "new" : "") + '">' + n + "</b>" : "") + "</a>";
-    }).join("") + "</nav>";
+  // Lists
+  function openRow(d) {
+    var it = reasons[d.id];
+    return '<li data-id="' + esc(d.id) + '"><a href="#' + encodeURIComponent(d.id) + '"><span class="name">' + esc(shortName(d.name)) +
+      '</span><span class="why">' + esc(d.stageName + (it ? " · " + it.reason : "")) + "</span></a></li>";
   }
-  function title() { return TABS.filter(function (x) { return x.key === tab; })[0].title; }
-
   function dealRow(it) {
     return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
-      '</span><span class="why">' + esc(it.reason) + (it.deal.kind === "Sponsor" ? " · Sponsor" : "") + "</span></a></li>";
+      '</span><span class="why">' + esc(it.reason) + "</span></a></li>";
   }
   // Instagram and Spotify for an artist, so streams are one tap away. With no Spotify
   // link from the research, Spotify's own search for the name stands in.
   function quick(s, long) {
-    if (s.kind === "Sponsor") return [];
+    if (s.kind === "Sponsor" || s.kind === "Event") return [];
     var links = s.links || [];
     var ig = links.filter(function (u) { return host(u) === "Instagram"; })[0];
     var sp = links.filter(function (u) { return host(u) === "Spotify"; })[0];
@@ -145,13 +193,21 @@
   function chip(x) {
     return '<a class="' + (x.search ? "search" : "") + '" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.label) + (x.search ? " ⌕" : " ↗") + "</a>";
   }
+  function inboxLine(s) {
+    var view = place.sec;
+    if (view === "pitched") return (s.emailed ? "Emailed " + day(s.emailed) : "Emailed") + " · " + (s.replied ? "Replied " + day(s.replied) : "No reply yet");
+    if (view === "bench") return [s.benched ? "Benched " + day(s.benched) : "", s.why].filter(Boolean).join(" · ");
+    var src = s.source === "form" ? "Your form" : s.source === "email" ? "Emailed you" : "Reached out";
+    return [src + (s.received ? " " + day(s.received) : ""), s.where, s.message].filter(Boolean).join(" · ");
+  }
   function suggestionRow(s) {
-    var line = tab === "nearby"
+    var sec = place.sec;
+    var line = sec === "inbox" || sec === "pitched" || sec === "bench" ? inboxLine(s) : sec === "nearby"
       ? [s.playing, s.sound].filter(Boolean).join(" · ")
       : (s.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.why ? " · " + s.why : "");
     var q = quick(s, false);
     return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
-      '</span><span class="why clamp">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
+      '</span><span class="why clamp' + (sec === "pitched" && s.replied ? " hot" : "") + '">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
   }
   function clear(head, line) {
     return '<div class="clear"><b>' + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
@@ -176,13 +232,13 @@
       (a.rewrite ? '<button class="ghost use" type="button" data-n="' + n + '">Use this draft</button>' : "") + "</li>";
   }
   function askTab() {
-    if (app.getAttribute("data-tab") !== tab) {
-      show(tabs() + "<h1>Ask Claude</h1>" +
+    if (app.getAttribute("data-tab") !== "ask") {
+      show('<a class="back" href="#">‹ Home</a><h1>Ask Claude</h1>' +
         '<p class="sub">Ask for research. New leads land in Prospects and Nearby.</p>' +
         '<form id="askf"><label for="askq" class="sr">What should I research?</label>' +
         '<textarea id="askq" rows="3" maxlength="1500" placeholder="Find artists playing The Venue from March to July 2027 with open dates nearby"></textarea>' +
         '<button class="btn" type="submit">Ask</button></form><ul class="list asks" id="asks"><li class="why">Loading…</li></ul>');
-      app.setAttribute("data-tab", tab);
+      app.setAttribute("data-tab", "ask");
       var f = document.getElementById("askf");
       f.onsubmit = function (ev) {
         ev.preventDefault();
@@ -205,54 +261,92 @@
     if (fresh && ul.firstChild && ul.firstChild.classList) ul.firstChild.classList.add("enter");
   }
 
-  function list() {
-    if (tab === "ask") return askTab();
-    if (app.getAttribute("data-tab") !== tab) show(tabs() + "<h1>" + esc(title()) + '</h1><p class="sub">Loading…</p>');
-    app.setAttribute("data-tab", tab);
-    var sugg = api("suggestions").catch(function (e) { if (e.message === "signed out") throw e; return { ready: false, prospects: [], nearby: [], error: true }; });
-    Promise.all([api("today"), sugg]).then(function (r) {
-      var items = r[0].items || [], s = r[1];
-      reasons = {};
-      items.forEach(function (it) { reasons[it.deal.id] = it; });
-      counts = { deals: items.length, prospects: s.prospects.length, nearby: s.nearby.length };
-      var gone = justDone && justDone.tab === tab ? justDone : null;
-      justDone = null;
-      var html = tabs() + "<h1>" + esc(title()) + "</h1>";
-
-      if (tab === "deals") {
-        var rows = items.slice();
-        var still = gone && reasons[gone.id];
-        if (gone && !still && gone.row.deal) rows.unshift(gone.row);
-        var left = items.length, done = doneToday();
-        if (left) {
-          html += '<p class="sub">' + (left === 1 ? "1 to go" : left + " to go") + (done ? " · " + done + " done" : "") + "</p>" + meter(done, left) + sampleNote() +
-            '<ul class="list">' + rows.map(dealRow).join("") + "</ul>";
-        } else {
-          html += '<p class="sub">' + (done ? done + " done" : "&nbsp;") + "</p>" + meter(done, 0) +
-            clear("All clear", done ? "That's everyone for today." : "Nobody to contact today.");
-        }
-        show(html);
-        fillMeter();
-        slideOut(gone, still);
-        return;
+  // Home: two big buttons, with what's waiting on each side.
+  function home() {
+    if (app.getAttribute("data-tab") !== "home") show('<h1 class="hello">CDF CRM</h1><p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", "home");
+    load().then(function (data) {
+      var left = data.items.length, done = doneToday();
+      function big(area) {
+        var today = pick(data, area, "today").length;
+        var fresh = AREAS[area].sections.filter(function (x) { return x.fresh; })
+          .reduce(function (n, x) { return n + pick(data, area, x.key).length; }, 0);
+        var line = [today ? today + " to contact" : "", fresh ? fresh + " new" : ""].filter(Boolean).join(" · ") || "All caught up";
+        return '<a class="big ' + area + '" href="#' + area + '"><span class="big-label">' + AREAS[area].label + "</span>" +
+          '<span class="big-sub">' + esc(line) + "</span>" + (fresh ? '<b class="pop">' + fresh + "</b>" : "") + '<span class="big-go" aria-hidden="true">›</span></a>';
       }
+      show('<h1 class="hello">CDF CRM</h1>' +
+        '<p class="sub">' + (left ? (left === 1 ? "1 to contact today" : left + " to contact today") + (done ? " · " + done + " done" : "") : done ? done + " done today" : "Nobody to contact today") + "</p>" +
+        meter(done, left) + sampleNote() +
+        '<nav class="bigs" aria-label="Sides">' + big("artists") + big("sponsors") + big("events") + "</nav>" +
+        '<a class="ask-link" href="#ask"><span>Ask Claude</span><span class="why">Research a venue, a tour or a brand</span></a>');
+      fillMeter();
+    }).catch(failed);
+  }
 
-      var found = s[tab] || [];
+  // One side: its lists, each with a count.
+  function area() {
+    var a = AREAS[place.area];
+    if (app.getAttribute("data-tab") !== curHash()) show('<a class="back" href="#">‹ Home</a><h1>' + esc(a.label) + '</h1><p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", curHash());
+    load(place.area === "events").then(function (data) {
+      show('<a class="back" href="#">‹ Home</a><h1>' + esc(a.label) + "</h1>" + sampleNote() +
+        '<ul class="list secs">' + a.sections.map(function (x) {
+          var n = pick(data, place.area, x.key).length;
+          return '<li><a href="#' + hashOf(place.area, x.key) + '"><span class="name">' + esc(x.label) +
+            (n ? ' <b class="' + (x.fresh || x.key === "today" ? "pop" : "count") + '">' + n + "</b>" : "") +
+            '</span><span class="why">' + esc(x.sub) + "</span></a></li>";
+        }).join("") + "</ul>");
+    }).catch(failed);
+  }
+
+  // One list.
+  var EMPTY = {
+    today: ["All clear", "Nobody to contact today."],
+    open: ["Nothing open", "Festival and media pass requests show up here."],
+    inbox: ["Inbox zero", "Artists who fill in your form or email you show up here."],
+    pitched: ["Nobody waiting", "Artists you've emailed first show up here."],
+    nearby: ["All caught up", "Artists touring near you show up here."],
+    prospects: ["All caught up", "New research shows up here."],
+    bench: ["Bench is empty", "Bench someone to keep them one tap away."],
+  };
+  function section() {
+    var a = AREAS[place.area], x = sectionOf(place.area, place.sec);
+    var head = '<a class="back" href="#' + place.area + '">‹ ' + esc(a.label) + "</a><h1>" + esc(x.label) + "</h1>";
+    if (app.getAttribute("data-tab") !== curHash()) show(head + '<p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", curHash());
+    load(place.sec === "open").then(function (data) {
+      var found = pick(data, place.area, place.sec);
+      var gone = justDone && justDone.hash === curHash() ? justDone : null;
+      justDone = null;
       var ids = {};
-      found.forEach(function (x) { ids[x.id] = true; });
-      var shown = found.slice();
-      if (gone && !ids[gone.id] && found.length) shown.unshift(gone.row);
-      if (!s.ready) {
-        html += '<p class="sub">&nbsp;</p>' + clear(s.error ? "Couldn't load research" : "Almost ready",
-          s.error ? "Try again in a minute." : "Research shows up here once HubSpot has a Suggested stage.");
+      found.forEach(function (r) { ids[r.deal ? r.deal.id : r.id] = true; });
+      if (place.sec === "open") gone = null;
+      var still = gone && ids[gone.id];
+      var rows = found.slice();
+      var isToday = place.sec === "today" || place.sec === "open";
+      if (gone && !still && found.length && (isToday ? gone.row.deal : gone.row.name)) rows.unshift(gone.row);
+      var html = head;
+      if (!isToday && !data.s.ready && data.s.error) {
+        html += '<p class="sub">&nbsp;</p>' + clear("Couldn't load these", "Try again in a minute.");
       } else if (!found.length) {
-        html += '<p class="sub">&nbsp;</p>' + clear("All caught up", "New research shows up here.");
+        var done = isToday ? doneToday() : 0;
+        html += '<p class="sub">' + (done ? done + " done today" : "&nbsp;") + "</p>" + clear(EMPTY[place.sec][0], EMPTY[place.sec][1]);
       } else {
-        html += '<p class="sub">' + found.length + " new · pick what happens next</p>" + sampleNote() +
-          '<ul class="list">' + shown.map(suggestionRow).join("") + "</ul>";
+        var SUB = {
+          today: found.length === 1 ? "1 to go" : found.length + " to go",
+          open: found.length + " open",
+          inbox: found.length + " new · add, bench or archive",
+          pitched: found.length + " pitched · replies first",
+          bench: found.length + " on the bench",
+          nearby: found.length + " new · pick what happens next",
+          prospects: found.length + " new · pick what happens next",
+        };
+        html += '<p class="sub">' + esc(SUB[place.sec]) + "</p>" + sampleNote() +
+          '<ul class="list">' + rows.map(place.sec === "open" ? openRow : isToday ? dealRow : suggestionRow).join("") + "</ul>";
       }
       show(html);
-      slideOut(gone, gone && ids[gone.id]);
+      slideOut(gone, still);
     }).catch(failed);
   }
 
@@ -273,10 +367,10 @@
     } catch (e) { return u; }
   }
   function backLink() {
-    var x = TABS.filter(function (x) { return x.key === tab; })[0];
-    return '<a class="back" href="#' + (tab === "deals" ? "" : tab) + '">‹ ' + esc(x.label) + "</a>";
+    var x = place.area && place.sec ? sectionOf(place.area, place.sec) : null;
+    return x ? '<a class="back" href="#' + curHash() + '">‹ ' + esc(x.label) + "</a>" : '<a class="back" href="#">‹ Home</a>';
   }
-  function goBack() { location.hash = tab === "deals" ? "" : tab; }
+  function goBack() { location.hash = curHash(); }
 
   function person(id) {
     app.setAttribute("data-tab", "");
@@ -290,14 +384,22 @@
       var i = Math.max(0, drafts.findIndex(function (x) { return x.key === want; }));
       var who = c ? esc([c.firstName, c.lastName].filter(Boolean).join(" ") || c.email) + " · " + esc(c.email) : "";
       var row = s
-        ? { id: deal.id, name: deal.name, kind: deal.kind, why: s.why, playing: s.playing, sound: s.sound }
+        ? Object.assign({ id: deal.id, name: deal.name, kind: deal.kind }, s)
         : { id: deal.id, deal: deal, reason: item ? item.reason : "" };
 
       var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>";
       if (s) {
         var facts = [["Playing", s.playing], ["Sound", s.sound], ["Contact", [s.contactName, s.email].filter(Boolean).join(" · ")]]
           .filter(function (f) { return f[1]; });
-        top += '<p class="meta">' + (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.section === "nearby" ? " near you" : " prospect") + "</p>" +
+        var META = {
+          inbox: (s.source === "form" ? "Filled in your form" : s.source === "email" ? "Emailed you" : "Reached out") + (s.received ? " on " + day(s.received) : ""),
+          pitched: (s.emailed ? "You emailed them " + day(s.emailed) : "You emailed them") + ". " + (s.replied ? "They replied " + day(s.replied) + "." : "No reply yet."),
+          nearby: (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + " near you",
+          prospects: (deal.kind === "Sponsor" ? "Sponsor" : deal.kind === "Event" ? "Event" : "Artist") + " prospect",
+        };
+        if (s.message) facts.unshift(["Message", s.message]);
+        if (s.where && !s.playing) facts.push(["From", s.where]);
+        top += '<p class="meta">' + esc(META[s.section] || META.prospects) + "</p>" +
           (s.why ? '<p class="lede">' + esc(s.why) + "</p>" : "") +
           (facts.length ? '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "") +
           (function () {
@@ -326,7 +428,9 @@
             (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
-          ? '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>'
+          ? (s.section === "inbox" || s.section === "pitched"
+            ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
+            : '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>')
           : '<button class="link" id="later" type="button">Remind me next week</button>') +
         '<section class="talk"><h2>Ask me about ' + esc(firstName) + "</h2>" +
         '<form id="talkf"><label for="talkq" class="sr">Your question</label>' +
@@ -351,7 +455,7 @@
 
       function finished(msg, countIt) {
         if (countIt) addDone();
-        justDone = { tab: tab, id: deal.id, row: row };
+        justDone = { hash: curHash(), id: deal.id, row: row };
         toast(msg);
         goBack();
       }
@@ -445,6 +549,14 @@
       if (add) add.onclick = function () {
         busy(add, api("add", { body: { dealId: deal.id } }).then(function () { finished("Added to your deals.", false); }));
       };
+      var bench = document.getElementById("bench");
+      if (bench) bench.onclick = function () {
+        busy(bench, api("bench", { body: { dealId: deal.id } }).then(function () { finished("On the bench. Find it under Bench.", false); }));
+      };
+      var archive = document.getElementById("archive");
+      if (archive) archive.onclick = function () {
+        busy(archive, api("archive", { body: { dealId: deal.id } }).then(function () { finished("Archived. They stay in HubSpot.", false); }));
+      };
       var skip = document.getElementById("skip");
       if (skip) skip.onclick = function () {
         busy(skip, api("skip", { body: { dealId: deal.id } }).then(function () { finished("Skipped. It won't come back.", false); }));
@@ -458,16 +570,24 @@
     "gmail-cancelled": "Gmail wasn't connected.",
     "gmail-failed": "Gmail didn't connect. Try again.",
   };
+  // Old links from before the home screen still land in the right list.
+  var OLD = { deals: "artists/today", inbox: "artists/inbox", "inbox/pitched": "artists/pitched", "inbox/bench": "artists/bench", prospects: "artists/prospects", nearby: "artists/nearby" };
   function route() {
     var h = decodeURIComponent(location.hash.replace(/^#/, ""));
     if (GMAIL_BACK[h]) {
       toast(GMAIL_BACK[h]);
       history.replaceState(null, "", location.pathname);
-      return api("me").then(function (me) { gm = me.gmail || gm; tab = "deals"; list(); }).catch(failed);
+      place = { area: "", sec: "" };
+      return api("me").then(function (me) { gm = me.gmail || gm; home(); }).catch(failed);
     }
-    if (!h || h === "deals" || h === "prospects" || h === "nearby" || h === "ask") {
-      tab = h || "deals";
-      return list();
+    if (OLD[h]) { location.replace("#" + OLD[h]); return; }
+    if (!h) { place = { area: "", sec: "" }; return home(); }
+    if (h === "ask") return askTab();
+    var m = /^(artists|sponsors|events)(?:\/([a-z]+))?$/.exec(h);
+    if (m) {
+      if (m[2] && !sectionOf(m[1], m[2])) { location.replace("#" + m[1]); return; }
+      place = { area: m[1], sec: m[2] || "" };
+      return place.sec ? section() : area();
     }
     return person(h);
   }
