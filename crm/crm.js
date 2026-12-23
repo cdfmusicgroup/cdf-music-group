@@ -354,11 +354,18 @@
 
   // One person: a deal or a research suggestion, with a draft ready for Gmail
   var DRAFT_FOR = { followup: "nudge", quiet: "nudge", renewal: "renewal", pitch: "pitch", show: "agenda" };
+  // Mail goes out as CDF. The web link opens Gmail on that account; the iPhone app
+  // opens on whichever account is showing, so the screen says to check it.
+  var SEND_AS = "jason@cdfmusicgroup.com";
+  function gmailWeb(to, subject, body) {
+    var q = encodeURIComponent;
+    return "https://mail.google.com/mail/u/" + SEND_AS + "/?view=cm&fs=1&to=" + q(to) + "&su=" + q(subject) + "&body=" + q(body);
+  }
   function gmail(to, subject, body) {
     var q = encodeURIComponent;
     return IOS
       ? "googlegmail:///co?to=" + q(to) + "&subject=" + q(subject) + "&body=" + q(body)
-      : "https://mail.google.com/mail/?view=cm&fs=1&to=" + q(to) + "&su=" + q(subject) + "&body=" + q(body);
+      : gmailWeb(to, subject, body);
   }
   var SITES = { "instagram.com": "Instagram", "open.spotify.com": "Spotify", "spotify.com": "Spotify", "youtube.com": "YouTube", "youtu.be": "YouTube",
     "bandcamp.com": "Bandcamp", "tiktok.com": "TikTok", "facebook.com": "Facebook", "soundcloud.com": "SoundCloud", "linktr.ee": "Linktree" };
@@ -423,11 +430,15 @@
         '<label for="body">Message</label><textarea id="body"></textarea>' +
         (sig ? '<p class="siglabel">' + (gm.connected ? "Your signature, added when you send" : "Your signature. Gmail adds it to the draft") + "</p>" + sigCard() : "") +
         (gm.connected
-          ? '<button class="btn" id="send" type="button">Send</button><p class="from">From ' + esc(gm.connected) + "</p>" +
+          ? '<button class="btn" id="send" type="button">Send</button><p class="from">Sending as ' + esc(gm.connected) + "</p>" +
             '<a class="link" id="go" href="#">Open in Gmail instead</a>'
           : '<a class="btn" id="go" href="#">Open in Gmail</a>' +
+            (IOS
+              ? '<p class="from">The Gmail app opens on the account showing. Check From says ' + SEND_AS + ' before you send.</p>' +
+                '<a class="link" id="web" href="#" target="_blank" rel="noopener">Write it in Safari as ' + SEND_AS + "</a>"
+              : '<p class="from">Opens Gmail as ' + SEND_AS + "</p>") +
             (sig ? '<label class="check"><input type="checkbox" id="sigon"' + (sigInGmail() ? " checked" : "") + "> Gmail doesn't add it? Put it in as text</label>" : "") +
-            (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
+            (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail as ' + SEND_AS + ' to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
           ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
@@ -453,6 +464,8 @@
       function sync() {
         if (opened) return;
         go.href = gmail(to(), subject.value, gmailBody());
+        var web = document.getElementById("web");
+        if (web) web.href = gmailWeb(to(), subject.value, gmailBody());
         if (!IOS) go.target = "_blank";
       }
       [subject, body, toEl].forEach(function (el) { if (el) el.addEventListener("input", sync); });
@@ -512,6 +525,12 @@
             var left = Object.keys(reasons).length - 1;
             finished(left > 0 ? "Sent and logged. " + left + " to go." : "Sent and logged.", true);
           }));
+      };
+      var webLink = document.getElementById("web");
+      if (webLink) webLink.onclick = function (ev) {
+        if (!to()) { ev.preventDefault(); toast("Add an email first"); return; }
+        opened = true;
+        setTimeout(function () { go.textContent = "I sent it"; go.removeAttribute("href"); go.removeAttribute("target"); }, 300);
       };
       // Ask me about this person: the question goes with what's on screen, the answer shows here.
       var talk = d.asks || [];
@@ -585,6 +604,7 @@
     "gmail-connected": "Gmail connected. Send is ready.",
     "gmail-cancelled": "Gmail wasn't connected.",
     "gmail-failed": "Gmail didn't connect. Try again.",
+    "gmail-wrong-account": "That wasn't jason@cdfmusicgroup.com, so Gmail wasn't connected. Try again with the CDF account.",
   };
   // Old links from before the home screen still land in the right list.
   var OLD = { deals: "artists/today", inbox: "artists/inbox", "inbox/pitched": "artists/pitched", "inbox/bench": "artists/bench", prospects: "artists/prospects", nearby: "artists/nearby" };

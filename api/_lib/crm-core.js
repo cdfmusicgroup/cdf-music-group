@@ -382,7 +382,7 @@ async function completeTask(taskId) {
 }
 
 // Records an email Jason already sent himself from Gmail. Sends nothing.
-async function logSentEmail(dealId, contactIds, to, subject, text) {
+async function logSentEmail(dealId, contactIds, to, subject, text, from) {
   if (demoMode()) return demo.logEmail(dealId, subject, text);
   await hs("/crm/v3/objects/emails", {
     method: "POST",
@@ -393,7 +393,7 @@ async function logSentEmail(dealId, contactIds, to, subject, text) {
         hs_email_status: "SENT",
         hs_email_subject: subject,
         hs_email_text: text,
-        hs_email_headers: JSON.stringify({ from: { email: "jason@cdfmusicgroup.com" }, to: [{ email: to }] }),
+        hs_email_headers: JSON.stringify({ ...(from ? { from: { email: from } } : {}), to: [{ email: to }] }),
       },
       associations: assoc("email", dealId, contactIds),
     }),
