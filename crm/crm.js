@@ -396,7 +396,12 @@
         ? Object.assign({ id: deal.id, name: deal.name, kind: deal.kind }, s)
         : { id: deal.id, deal: deal, reason: item ? item.reason : "" };
 
-      var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>";
+      var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>" +
+        // Until this device is connected, the first thing on every person screen is the way to connect.
+        (gm.configured && !gm.connected
+          ? '<a class="btn connect" href="/api/crm?op=gmail-connect">Connect Gmail as ' + SEND_AS + "</a>" +
+            '<p class="from">One time on this device. Then Send mails straight from here.</p>'
+          : "");
       if (s) {
         var facts = [["Playing", s.playing], ["Sound", s.sound], ["Contact", [s.contactName, s.email].filter(Boolean).join(" · ")]]
           .filter(function (f) { return f[1]; });
@@ -438,7 +443,7 @@
                 '<a class="link" id="web" href="#" target="_blank" rel="noopener">Write it in Safari as ' + SEND_AS + "</a>"
               : '<p class="from">Opens Gmail as ' + SEND_AS + "</p>") +
             (sig ? '<label class="check"><input type="checkbox" id="sigon"' + (sigInGmail() ? " checked" : "") + "> Gmail doesn't add it? Put it in as text</label>" : "") +
-            (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail as ' + SEND_AS + ' to send from here</a>' : "")) +
+            "") +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
           ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
