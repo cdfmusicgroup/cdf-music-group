@@ -52,6 +52,7 @@ async function dealView(d) {
     stageName: suggestion ? "Suggestion" : sponsor ? core.sponsorGroup(d.deal.sponsorStage) : core.stageLabel(d.deal.stageId),
     onBench: !suggestion && d.deal.stageId === core.REVISIT_LATER,
     canBench: !suggestion && openDeal(d.deal),
+    canArchive: !suggestion && (openDeal(d.deal) || d.deal.stageId === core.REVISIT_LATER),
     drafts: core.draftsFor(d, suggestion),
     asks: await asksAbout(d.deal.id),
     hubspotUrl: core.hubspotDealUrl(d.deal.id),
@@ -240,6 +241,11 @@ module.exports = async function handler(req, res) {
       if (d.deal.stageId === core.REVISIT_LATER) throw core.httpError(400, "That one is already on the bench.");
       if (!openDeal(d.deal)) throw core.httpError(400, "That deal is closed already.");
       await core.updateDeal(id, core.benchedDeal(d));
+    } else if (op === "archive" && !isSuggestion) {
+      // A deal he's working or benched: out of every list, kept in HubSpot as Closed Lost.
+      if (d.deal.stageId !== core.REVISIT_LATER && !openDeal(d.deal)) throw core.httpError(400, "That deal is closed already.");
+      if (!body.confirmed) throw core.httpError(400, "Press Archive again to confirm.");
+      await core.updateDeal(id, core.archivedDeal(d));
     } else if (op === "unbench") {
       if (d.deal.stageId !== core.REVISIT_LATER) throw core.httpError(400, "That one isn't on the bench.");
       await core.updateDeal(id, core.unbenched(d));

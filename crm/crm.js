@@ -430,13 +430,13 @@
             (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
-          ? (s.section === "inbox" || s.section === "pitched"
-            ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
-            : '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>')
+          ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
           : d.onBench
-            ? '<div class="pick"><button class="ghost" id="unbench" type="button">Back to deals</button></div>'
-            : '<div class="pick"><button class="ghost" id="later" type="button">Remind me next week</button>' +
-              (d.canBench ? '<button class="ghost" id="bench" type="button">Bench</button>' : "") + "</div>") +
+            ? '<div class="pick"><button class="ghost" id="unbench" type="button">Back to deals</button>' +
+              (d.canArchive ? '<button class="ghost" id="archive" type="button">Archive</button>' : "") + "</div>"
+            : '<div class="pick' + (d.canBench && d.canArchive ? " three" : "") + '"><button class="ghost" id="later" type="button">' + (d.canBench && d.canArchive ? "Next week" : "Remind me next week") + "</button>" +
+              (d.canBench ? '<button class="ghost" id="bench" type="button">Bench</button>' : "") +
+              (d.canArchive ? '<button class="ghost" id="archive" type="button">Archive</button>' : "") + "</div>") +
         '<section class="talk"><h2>Ask me about ' + esc(firstName) + "</h2>" +
         '<form id="talkf"><label for="talkq" class="sr">Your question</label>' +
         '<textarea id="talkq" rows="2" maxlength="1500" placeholder="Is this the right email? Can you make the draft shorter?"></textarea>' +
@@ -563,8 +563,15 @@
         busy(unbench, api("unbench", { body: { dealId: deal.id } }).then(function () { finished("Back in your deals.", false); }));
       };
       var archive = document.getElementById("archive");
+      // A lead archives in one tap. A deal he's working asks for a second tap first.
+      var archiveArmed = false;
       if (archive) archive.onclick = function () {
-        busy(archive, api("archive", { body: { dealId: deal.id } }).then(function () { finished("Archived. They stay in HubSpot.", false); }));
+        if (!s && !archiveArmed) {
+          archiveArmed = true; archive.textContent = "Tap again";
+          setTimeout(function () { if (archiveArmed && document.body.contains(archive)) { archiveArmed = false; archive.textContent = "Archive"; } }, 4000);
+          return;
+        }
+        busy(archive, api("archive", { body: { dealId: deal.id, confirmed: true } }).then(function () { finished("Archived. It stays in HubSpot.", false); }));
       };
       var skip = document.getElementById("skip");
       if (skip) skip.onclick = function () {

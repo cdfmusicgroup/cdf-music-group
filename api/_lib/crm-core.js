@@ -573,6 +573,18 @@ function unbenched(d) {
   const hit = ARTIST_STAGES.find((s) => s.label === was && s.open && s.id !== REVISIT_LATER) || ARTIST_STAGES[0];
   return { dealstage: hit.id, description: clean };
 }
+// Archive a deal he's working or has benched: Closed Lost, with a note of where it was.
+// It leaves every list and stays in HubSpot.
+function archivedDeal(d) {
+  const today = new Date().toISOString().slice(0, 10);
+  const desc = d.deal.description || "";
+  if (d.deal.kind === "Sponsor") {
+    const was = sponsorGroup(parseSponsorStage(desc));
+    const rest = desc.replace(SPONSOR_RE, "").trim();
+    return { dealstage: "closedlost", description: withSponsorStage(`Archived ${today}. Was: ${was}.\n${rest}`, "Closed lost").slice(0, 60000) };
+  }
+  return { dealstage: "closedlost", description: (`Archived ${today}. Was: ${stageLabel(d.deal.stageId)}.\n${desc}`).slice(0, 60000) };
+}
 function benchedOn(desc) {
   const m = BENCH_NOTE_RE.exec(desc || "");
   return m ? m[1] : null;
@@ -891,6 +903,7 @@ module.exports = {
   benched,
   benchedDeal,
   unbenched,
+  archivedDeal,
   REVISIT_LATER,
   skipped,
   attachContact,
