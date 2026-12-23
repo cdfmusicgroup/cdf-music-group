@@ -433,7 +433,10 @@
           ? (s.section === "inbox" || s.section === "pitched"
             ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
             : '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>')
-          : '<button class="link" id="later" type="button">Remind me next week</button>') +
+          : d.onBench
+            ? '<div class="pick"><button class="ghost" id="unbench" type="button">Back to deals</button></div>'
+            : '<div class="pick"><button class="ghost" id="later" type="button">Remind me next week</button>' +
+              (d.canBench ? '<button class="ghost" id="bench" type="button">Bench</button>' : "") + "</div>") +
         '<section class="talk"><h2>Ask me about ' + esc(firstName) + "</h2>" +
         '<form id="talkf"><label for="talkq" class="sr">Your question</label>' +
         '<textarea id="talkq" rows="2" maxlength="1500" placeholder="Is this the right email? Can you make the draft shorter?"></textarea>' +
@@ -554,6 +557,10 @@
       var bench = document.getElementById("bench");
       if (bench) bench.onclick = function () {
         busy(bench, api("bench", { body: { dealId: deal.id } }).then(function () { finished("On the bench. Find it under Bench.", false); }));
+      };
+      var unbench = document.getElementById("unbench");
+      if (unbench) unbench.onclick = function () {
+        busy(unbench, api("unbench", { body: { dealId: deal.id } }).then(function () { finished("Back in your deals.", false); }));
       };
       var archive = document.getElementById("archive");
       if (archive) archive.onclick = function () {
