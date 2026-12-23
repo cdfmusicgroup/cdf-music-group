@@ -88,6 +88,26 @@ store.push(
     description: "Suggestion: Prospect\nWhy: Rising alt country songwriter with a new record in March, not touring here yet.\nSound: alt country\nContact: Riley Test, riley@example.org",
     lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
   },
+  {
+    id: "2006", name: "June Example", stageId: SUGGESTED, kind: "Artist", created: ago(1),
+    description: "Suggestion: Inbox\nSource: Form\nReceived: " + new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10) + "\nWhere: Madison WI\nMessage: Singer songwriter asking about a studio session while she's touring the Midwest next spring.\nSound: folk pop\nContact: June Example, june@example.com\nLinks: https://www.instagram.com/example https://open.spotify.com/artist/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2007", name: "The Sample Static", stageId: SUGGESTED, kind: "Artist", created: ago(2),
+    description: "Suggestion: Inbox\nSource: Email\nReceived: " + new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10) + "\nWhere: Chicago IL\nMessage: Four piece rock band sent their new single and asked how to get on a CDF session.\nSound: garage rock\nContact: Alex Sample, band@example.org\nLinks: https://www.instagram.com/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2008", name: "Big Example Band", stageId: SUGGESTED, kind: "Artist", created: ago(9),
+    description: "Suggestion: Pitched\nLast emailed: " + new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10) + "\nReplied: " + new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10) + "\nWhy: Touring Americana act with a growing following.\nContact: Pat Manager, mgmt@example.net\nLinks: https://www.instagram.com/example https://open.spotify.com/artist/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2009", name: "Example Heights", stageId: SUGGESTED, kind: "Artist", created: ago(12),
+    description: "Suggestion: Pitched\nLast emailed: " + new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10) + "\nReplied: no\nWhy: Indie rock band with a fall tour through the Midwest.\nContact: Sam Booker, booking@example.com",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
 );
 
 const askList = [

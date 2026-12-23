@@ -22,11 +22,25 @@
   }
   var tab = "deals"; // the list you were last on
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
-  var counts = { deals: null, prospects: null, nearby: null };
+  var counts = { deals: null, inbox: null, prospects: null, nearby: null };
+  var view = "new"; // inside Inbox: new | pitched | bench
+  var VIEWS = [
+    { key: "new", label: "Came to you", list: "inbox" },
+    { key: "pitched", label: "You pitched", list: "pitched" },
+    { key: "bench", label: "Bench", list: "bench" },
+  ];
+  function listKey() { return tab === "inbox" ? VIEWS.filter(function (v) { return v.key === view; })[0].list : tab; }
+  function tabHash() { return tab === "deals" ? "" : tab === "inbox" && view !== "new" ? "inbox/" + view : tab; }
+  function day(iso) {
+    if (!iso) return "";
+    var d = new Date(iso + "T12:00:00Z");
+    return isNaN(d) ? iso : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  }
   var justDone = null; // { tab, id, row } handled a moment ago, slides out of its list
 
   var TABS = [
     { key: "deals", label: "Deals", title: "Current deals" },
+    { key: "inbox", label: "Inbox", title: "Inbox" },
     { key: "prospects", label: "Prospects", title: "New prospects" },
     { key: "nearby", label: "Nearby", title: "Artists near you" },
     { key: "ask", label: "Ask", title: "Ask Claude" },
@@ -119,7 +133,7 @@
   function tabs() {
     return '<nav class="tabs" aria-label="Lists">' + TABS.map(function (x) {
       var n = counts[x.key];
-      var fresh = (x.key === "prospects" || x.key === "nearby") && n > 0;
+      var fresh = (x.key === "inbox" || x.key === "prospects" || x.key === "nearby") && n > 0;
       return '<a href="#' + (x.key === "deals" ? "" : x.key) + '"' + (x.key === tab ? ' class="on" aria-current="page"' : "") + ">" +
         esc(x.label) + (n ? ' <b class="' + (fresh ? "new" : "") + '">' + n + "</b>" : "") + "</a>";
     }).join("") + "</nav>";
@@ -145,13 +159,19 @@
   function chip(x) {
     return '<a class="' + (x.search ? "search" : "") + '" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.label) + (x.search ? " ⌕" : " ↗") + "</a>";
   }
+  function inboxLine(s) {
+    if (view === "pitched") return (s.emailed ? "Emailed " + day(s.emailed) : "Emailed") + " · " + (s.replied ? "Replied " + day(s.replied) : "No reply yet");
+    if (view === "bench") return [s.benched ? "Benched " + day(s.benched) : "", s.why].filter(Boolean).join(" · ");
+    var src = s.source === "form" ? "Your form" : s.source === "email" ? "Emailed you" : "Reached out";
+    return [src + (s.received ? " " + day(s.received) : ""), s.where, s.message].filter(Boolean).join(" · ");
+  }
   function suggestionRow(s) {
-    var line = tab === "nearby"
+    var line = tab === "inbox" ? inboxLine(s) : tab === "nearby"
       ? [s.playing, s.sound].filter(Boolean).join(" · ")
       : (s.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.why ? " · " + s.why : "");
     var q = quick(s, false);
     return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
-      '</span><span class="why clamp">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
+      '</span><span class="why clamp' + (view === "pitched" && tab === "inbox" && s.replied ? " hot" : "") + '">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
   }
   function clear(head, line) {
     return '<div class="clear"><b>' + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
@@ -214,8 +234,8 @@
       var items = r[0].items || [], s = r[1];
       reasons = {};
       items.forEach(function (it) { reasons[it.deal.id] = it; });
-      counts = { deals: items.length, prospects: s.prospects.length, nearby: s.nearby.length };
-      var gone = justDone && justDone.tab === tab ? justDone : null;
+      counts = { deals: items.length, inbox: (s.inbox || []).length, prospects: s.prospects.length, nearby: s.nearby.length };
+      var gone = justDone && justDone.tab === tabHash() ? justDone : null;
       justDone = null;
       var html = tabs() + "<h1>" + esc(title()) + "</h1>";
 
@@ -237,12 +257,28 @@
         return;
       }
 
-      var found = s[tab] || [];
+      if (tab === "inbox") {
+        html += '<nav class="views" aria-label="Inbox lists">' + VIEWS.map(function (v) {
+          var n = (s[v.list] || []).length;
+          return '<a href="#' + (v.key === "new" ? "inbox" : "inbox/" + v.key) + '"' + (v.key === view ? ' class="on" aria-current="page"' : "") + ">" + esc(v.label) + (n ? " <b>" + n + "</b>" : "") + "</a>";
+        }).join("") + "</nav>";
+      }
+      var found = s[listKey()] || [];
       var ids = {};
       found.forEach(function (x) { ids[x.id] = true; });
       var shown = found.slice();
-      if (gone && !ids[gone.id] && found.length) shown.unshift(gone.row);
-      if (!s.ready) {
+      if (gone && !ids[gone.id] && found.length && gone.row.name) shown.unshift(gone.row);
+      if (tab === "inbox" && !found.length) {
+        var EMPTY = {
+          new: ["Inbox zero", "Artists who fill in your form or email you show up here."],
+          pitched: ["Nobody waiting", "Artists you've emailed first show up here."],
+          bench: ["Bench is empty", "Bench an artist to keep them one tap away."],
+        };
+        html += '<p class="sub">&nbsp;</p>' + clear(EMPTY[view][0], EMPTY[view][1]);
+      } else if (tab === "inbox") {
+        html += '<p class="sub">' + found.length + (view === "bench" ? " on the bench" : view === "pitched" ? " pitched" : " new · archive, bench or add") + "</p>" + sampleNote() +
+          '<ul class="list">' + shown.map(suggestionRow).join("") + "</ul>";
+      } else if (!s.ready) {
         html += '<p class="sub">&nbsp;</p>' + clear(s.error ? "Couldn't load research" : "Almost ready",
           s.error ? "Try again in a minute." : "Research shows up here once HubSpot has a Suggested stage.");
       } else if (!found.length) {
@@ -274,9 +310,10 @@
   }
   function backLink() {
     var x = TABS.filter(function (x) { return x.key === tab; })[0];
-    return '<a class="back" href="#' + (tab === "deals" ? "" : tab) + '">‹ ' + esc(x.label) + "</a>";
+    var label = tab === "inbox" && view !== "new" ? VIEWS.filter(function (v) { return v.key === view; })[0].label : x.label;
+    return '<a class="back" href="#' + tabHash() + '">‹ ' + esc(label) + "</a>";
   }
-  function goBack() { location.hash = tab === "deals" ? "" : tab; }
+  function goBack() { location.hash = tabHash(); }
 
   function person(id) {
     app.setAttribute("data-tab", "");
@@ -290,14 +327,22 @@
       var i = Math.max(0, drafts.findIndex(function (x) { return x.key === want; }));
       var who = c ? esc([c.firstName, c.lastName].filter(Boolean).join(" ") || c.email) + " · " + esc(c.email) : "";
       var row = s
-        ? { id: deal.id, name: deal.name, kind: deal.kind, why: s.why, playing: s.playing, sound: s.sound }
+        ? Object.assign({ id: deal.id, name: deal.name, kind: deal.kind }, s)
         : { id: deal.id, deal: deal, reason: item ? item.reason : "" };
 
       var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>";
       if (s) {
         var facts = [["Playing", s.playing], ["Sound", s.sound], ["Contact", [s.contactName, s.email].filter(Boolean).join(" · ")]]
           .filter(function (f) { return f[1]; });
-        top += '<p class="meta">' + (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.section === "nearby" ? " near you" : " prospect") + "</p>" +
+        var META = {
+          inbox: (s.source === "form" ? "Filled in your form" : s.source === "email" ? "Emailed you" : "Reached out") + (s.received ? " on " + day(s.received) : ""),
+          pitched: (s.emailed ? "You emailed them " + day(s.emailed) : "You emailed them") + ". " + (s.replied ? "They replied " + day(s.replied) + "." : "No reply yet."),
+          nearby: (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + " near you",
+          prospects: (deal.kind === "Sponsor" ? "Sponsor" : "Artist") + " prospect",
+        };
+        if (s.message) facts.unshift(["Message", s.message]);
+        if (s.where && !s.playing) facts.push(["From", s.where]);
+        top += '<p class="meta">' + esc(META[s.section] || META.prospects) + "</p>" +
           (s.why ? '<p class="lede">' + esc(s.why) + "</p>" : "") +
           (facts.length ? '<dl class="facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd>"; }).join("") + "</dl>" : "") +
           (function () {
@@ -326,7 +371,9 @@
             (gm.configured ? '<a class="link" href="/api/crm?op=gmail-connect">Connect Gmail to send from here</a>' : "")) +
         (drafts.length > 1 ? '<button class="link" id="other" type="button">Use a different draft</button>' : "") +
         (s
-          ? '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>'
+          ? (s.section === "inbox" || s.section === "pitched"
+            ? '<div class="pick three"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="bench" type="button">Bench</button><button class="ghost" id="archive" type="button">Archive</button></div>'
+            : '<div class="pick"><button class="ghost" id="add" type="button">Add to deals</button><button class="ghost" id="skip" type="button">Skip</button></div>')
           : '<button class="link" id="later" type="button">Remind me next week</button>') +
         '<section class="talk"><h2>Ask me about ' + esc(firstName) + "</h2>" +
         '<form id="talkf"><label for="talkq" class="sr">Your question</label>' +
@@ -351,7 +398,7 @@
 
       function finished(msg, countIt) {
         if (countIt) addDone();
-        justDone = { tab: tab, id: deal.id, row: row };
+        justDone = { tab: tabHash(), id: deal.id, row: row };
         toast(msg);
         goBack();
       }
@@ -445,6 +492,14 @@
       if (add) add.onclick = function () {
         busy(add, api("add", { body: { dealId: deal.id } }).then(function () { finished("Added to your deals.", false); }));
       };
+      var bench = document.getElementById("bench");
+      if (bench) bench.onclick = function () {
+        busy(bench, api("bench", { body: { dealId: deal.id } }).then(function () { finished("On the bench. It's under Bench in your Inbox.", false); }));
+      };
+      var archive = document.getElementById("archive");
+      if (archive) archive.onclick = function () {
+        busy(archive, api("archive", { body: { dealId: deal.id } }).then(function () { finished("Archived. They stay in HubSpot.", false); }));
+      };
       var skip = document.getElementById("skip");
       if (skip) skip.onclick = function () {
         busy(skip, api("skip", { body: { dealId: deal.id } }).then(function () { finished("Skipped. It won't come back.", false); }));
@@ -464,6 +519,13 @@
       toast(GMAIL_BACK[h]);
       history.replaceState(null, "", location.pathname);
       return api("me").then(function (me) { gm = me.gmail || gm; tab = "deals"; list(); }).catch(failed);
+    }
+    if (/^inbox(\/(pitched|bench))?$/.test(h)) {
+      tab = "inbox";
+      var nv = h.split("/")[1] || "new";
+      if (nv !== view) app.setAttribute("data-tab", "");
+      view = nv;
+      return list();
     }
     if (!h || h === "deals" || h === "prospects" || h === "nearby" || h === "ask") {
       tab = h || "deals";

@@ -136,3 +136,14 @@ a.link{text-decoration:none}
 .list .links.quick{margin:0 0 14px;gap:6px}
 .list .links.quick a{display:inline-block;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px}
 .links a.search{color:var(--muted);border-style:dashed}
+
+/* Inbox: three lists in one tab */
+.tabs{overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:1 0 auto;padding:0 8px}
+.views{display:flex;gap:8px;margin:-6px 0 18px;flex-wrap:wrap}
+.views a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;font-size:14px;-webkit-tap-highlight-color:transparent}
+.views a.on{color:var(--ink);border-color:var(--ink)}
+.views b{font-weight:500;font-size:12px;color:var(--ink)}
+.why.hot{color:#2D8FFF}
+.pick.three .ghost{min-width:0;padding:0 8px}

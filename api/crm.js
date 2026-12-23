@@ -206,9 +206,20 @@ module.exports = async function handler(req, res) {
         if (!core.ARTIST_STAGES.some((s) => s.id === stage)) throw core.httpError(400, "Unknown stage.");
         await core.updateDeal(id, { dealstage: stage });
       }
-    } else if (op === "add" || op === "skip") {
+    } else if (op === "add" || op === "skip" || op === "archive" || op === "bench") {
       if (!isSuggestion) throw core.httpError(400, "That one is already in your deals.");
-      await core.updateDeal(id, op === "add" ? core.movedIn(d, false) : core.skipped(d));
+      const r = core.parseResearch(d.deal.description);
+      // Keep the person with the deal in HubSpot when it stays around.
+      if ((op === "add" || op === "bench") && !contactIds.length && gmail.EMAIL_RE.test(r.email)) {
+        try {
+          await core.attachContact(id, r.email, r.contactName);
+        } catch (e) {
+          console.error("crm: could not add contact", e.message);
+        }
+      }
+      const props =
+        op === "add" ? core.movedIn(d, r.section === "pitched") : op === "bench" ? core.benched(d) : op === "archive" ? core.archived(d) : core.skipped(d);
+      await core.updateDeal(id, props);
     } else if (op === "sent" || op === "send") {
       const to = text(body.to, 320);
       const subject = text(body.subject, 300);
