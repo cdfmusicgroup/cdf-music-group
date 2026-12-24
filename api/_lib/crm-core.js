@@ -679,6 +679,53 @@ async function addAsk(question, about) {
   });
 }
 
+// ---------- push alerts: this phone's subscriptions, and which answers were sent ----------
+// Kept in one completed HubSpot task, "CRM push devices", so nothing else needs a database.
+// Its body is a short note plus the state as base64 JSON: { devices: [...], sent: [ask ids] }.
+const PUSH_SUBJECT = "CRM push devices";
+const PUSH_NOTE = "Used by the CRM to send push alerts for new answers. Please leave this task as it is.\n\n";
+let demoPush = { id: null, state: { devices: [], sent: null } };
+async function readPushState() {
+  if (demoMode()) return demoPush;
+  const r = await hs("/crm/v3/objects/tasks/search", {
+    method: "POST",
+    body: JSON.stringify({
+      filterGroups: [{ filters: [{ propertyName: "hs_task_subject", operator: "EQ", value: PUSH_SUBJECT }] }],
+      properties: ["hs_task_subject", "hs_task_body"],
+      sorts: [{ propertyName: "hs_createdate", direction: "ASCENDING" }],
+      limit: 1,
+    }),
+  });
+  const t = r.results[0];
+  const state = { devices: [], sent: null };
+  if (t) {
+    const m = /([A-Za-z0-9_-]{20,})\s*$/.exec(strip(t.properties.hs_task_body || ""));
+    try {
+      const v = JSON.parse(Buffer.from(m ? m[1] : "", "base64url").toString("utf8"));
+      if (Array.isArray(v.devices)) state.devices = v.devices;
+      if (Array.isArray(v.sent)) state.sent = v.sent;
+    } catch (e) {
+      console.error("crm push: state unreadable");
+    }
+  }
+  return { id: t ? String(t.id) : null, state };
+}
+async function savePushState(id, state) {
+  const body = PUSH_NOTE + Buffer.from(JSON.stringify(state)).toString("base64url");
+  if (demoMode()) { demoPush = { id: "demo", state }; return "demo"; }
+  if (id) {
+    await hs(`/crm/v3/objects/tasks/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ properties: { hs_task_body: body } }) });
+    return id;
+  }
+  const t = await hs("/crm/v3/objects/tasks", {
+    method: "POST",
+    body: JSON.stringify({
+      properties: { hs_timestamp: new Date().toISOString(), hs_task_subject: PUSH_SUBJECT, hs_task_body: body, hs_task_status: "COMPLETED", hs_task_type: "TODO" },
+    }),
+  });
+  return String(t.id);
+}
+
 // ---------- who to contact next ----------
 const QUIET_DAYS = 14;
 const MAX_ITEMS = 15;
@@ -910,4 +957,6 @@ module.exports = {
   listAsks,
   addAsk,
   parseAsk,
+  readPushState,
+  savePushState,
 };

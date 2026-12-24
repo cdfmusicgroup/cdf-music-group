@@ -1,0 +1,28 @@
+# Every 10 minutes, asks the CRM to send a push alert if an Ask answer has landed since
+# the last check. It signs in with GitHub's own short-lived token (no stored password),
+# and the CRM only accepts that token from this file on main.
+name: CRM push alerts
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: none
+
+concurrency:
+  group: crm-push
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send alerts for new answers
+        run: |
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=cdf-crm-push" | jq -r .value)
+          curl -sSf --max-time 60 -X POST "https://www.cdfmusicgroup.com/api/crm?op=push-check" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{}'
