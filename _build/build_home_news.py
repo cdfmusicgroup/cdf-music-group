@@ -165,7 +165,6 @@ R = ROOT
 def pic_for(slug):
     return (f'{slug}.webp', '') if os.path.exists(f'{R}/{slug}.webp') else None
 E = [  # (month, year, day, kind, tag, title, dek, link, linktext)
- ('December', '2026', 'Dec 21', 'weekly'),
  ('December', '2026', 'Dec 11', 'cdf', 'Podcast', 'Cloē Hubbard&#8217;s episode is out on Jam w/ Jason', 'How one video changed everything for an independent artist, now on Spotify and every podcast app.', 'podcast', 'Listen to the episode'),
  ('December', '2026', 'Dec 6', 'cdf', 'Interview', 'River Shook on why touring is in crisis', 'Too many artists, worn out fans, streaming, and small venues struggling as people drink less. River&#8217;s answer is the live show.', 'river-shook', 'Watch the interview'),
  ('November', '2026', 'Nov 26', 'cdf', 'Interview', 'Cloē Hubbard on how one video changed everything', 'From 1,500 followers to 14 million views, a flight to Argentina, and proving she is human.', 'cloe-hubbard', 'Watch the interview'),
@@ -209,6 +208,13 @@ if os.path.exists(_nf):
         _e = lambda t: html.escape(t, quote=False).replace("'", '&#8217;')
         E.append((_d.strftime('%B'), str(_d.year), f"{_d.strftime('%b')} {_d.day}", _n.get('kind', 'cdf'), _n.get('tag', 'Session'),
                   _e(_n['title']), _e(_n.get('dek', '')), _n.get('link'), _e(_n.get('linktext', 'Watch the session'))))
+_wf = os.path.join(BUILD, 'data', 'weekly.json')
+if os.path.exists(_wf):
+    for _w in _json.load(open(_wf)):
+        _d = _dt.date.fromisoformat(_w['date'][:10])
+        _e = lambda t: html.escape(t, quote=False).replace("'", '&#8217;')
+        E.append((_d.strftime('%B'), str(_d.year), f"{_d.strftime('%b')} {_d.day}", 'weekly',
+                  [(_e(x['title']), _e(x['source']), x['url']) for x in _w['links']]))
 def _when(e):
     return _dt.datetime.strptime(f"{e[2]} {e[1]}", '%b %d %Y')
 E = sorted(E, key=_when, reverse=True)
@@ -216,11 +222,7 @@ months = OrderedDict()
 for e in E:
     key = (e[0], e[1]); months.setdefault(key, '')
     if e[3] == 'weekly':
-        months[key] += weekly(e[2], [
- ('250 artists back a cap on ticket resale prices in Massachusetts','Hypebot','https://www.hypebot.com/kahan-eilish-roam-250-artists-back-ma-ticket-reform/'),
- ('Grants for small venues top $1.1 million for the first time','Hypebot','https://www.hypebot.com/live-music-society-2026-small-venue-grants-top-1-1-million/'),
- ('Ian Noe&#8217;s Canyon Falls Trailer Band named album of the year','Saving Country Music','https://savingcountrymusic.com/the-saving-country-music-2026-album-of-the-year/'),
- ('Charley Crockett heads to Montana with new music due in 2027','Saving Country Music','https://savingcountrymusic.com/charley-crockett-confirms-new-album-move-to-montana-divorce/')])
+        months[key] += weekly(e[2], e[4])
     elif e[3] == 'winners':
         months[key] += entry('cdf','Oct 14','2026','Contest','Meet the winners: Trevor Vaughan and Trey Lindsley','Trevor took the CDF Pick with &#8220;What Kind of Man.&#8221; Trey, aka TREYL, won the public vote with &#8220;Firefly.&#8221;','winners','Meet the winners',[('trevorvaughan-sm.jpg','Trevor Vaughan'),('treylindsley-sm.jpg','Trey Lindsley')])
     elif e[3] == 'finalfive':

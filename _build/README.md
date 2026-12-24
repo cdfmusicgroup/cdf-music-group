@@ -38,3 +38,10 @@ When a new video is published, a package goes into `_build/inbox/<artist-slug>/`
 - `transcript.txt` (optional): the interview transcript, used to write the artist page
 
 Claude reads the package, updates or creates the artist page, adds the video to Sessions, the home page strip, News and the sitemap, runs `build_all.py`, and opens a pull request. Vercel builds a preview of the pull request, and merging it puts the change live.
+
+## Weekly news and gear
+
+- News page roundups: `_build/data/weekly.json`, one entry per week, newest anywhere in the list: `{"date": "YYYY-MM-DD", "links": [{"title", "source", "url"}]}` with four links. Plain apostrophes are fine; the build converts them.
+- Home page "This week" links: the `<div class="alsonew" id="news">` block in `_build/source/home-template.html`.
+- Home page gear cards: the three `<a class="gear-card">` in the same file.
+- Then run `python3 _build/build_all.py`.
