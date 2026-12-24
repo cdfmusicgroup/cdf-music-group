@@ -162,7 +162,7 @@ a.link{text-decoration:none}
 .big{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:150px;padding:20px;border-radius:20px;text-decoration:none;color:#0A0A0A;overflow:hidden;transition:transform .12s ease;-webkit-tap-highlight-color:transparent}
 .big:active{transform:scale(.97)}
 .big.artists{background:#2D8FFF}
-.big.sponsors{background:#C49A3C}
+.big.sponsors{background:#FF3DAE}
 .big.events{background:#9B5CFF;min-height:96px}
 .big.events .big-label{font-size:28px}
 .big-label{font-size:40px;font-weight:500;line-height:1;letter-spacing:-.01em}
@@ -203,7 +203,7 @@ a.link{text-decoration:none}
 .deck{position:relative;height:clamp(320px,56vh,460px)}
 .card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:22px;border-radius:22px;color:#0A0A0A;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .32s;will-change:transform}
 .card.artists{background:#2D8FFF}
-.card.sponsors{background:#C49A3C}
+.card.sponsors{background:#FF3DAE}
 .card.events{background:#9B5CFF}
 .card.under{transform:translateY(14px) scale(.94);opacity:.45;pointer-events:none}
 .card.drag{transition:none;cursor:grabbing}
@@ -233,7 +233,7 @@ a.link{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.card,.dmeter i{transition:none!important}.card.back-in,.card.promote,.fin b,.burst{animation:none!important}.burst{display:none}}
 
 /* Glow look: near black surfaces with soft washes of the CDF colors.
-   Same blue, purple, pink, gold and red, just quieter. */
+   Blue, purple, pink and red only: no gold, rust or brown anywhere. */
 :root{--surface:#131313;--edge:#262626}
 html{background:radial-gradient(90% 40% at 50% -8%,rgba(45,143,255,.10),rgba(45,143,255,0) 70%) no-repeat,#0A0A0A}
 body{background:none}
@@ -241,7 +241,7 @@ body{background:none}
 /* home and swipe cards: one wash of color per side */
 .big,.card{color:#F5F5F5;border:1px solid var(--edge)}
 .big.artists,.card.artists{background:radial-gradient(120% 140% at 0% 0%,rgba(45,143,255,.45) 0%,rgba(45,143,255,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(155,92,255,.30) 0%,rgba(155,92,255,0) 60%),var(--surface)}
-.big.sponsors,.card.sponsors{background:radial-gradient(120% 140% at 0% 0%,rgba(214,166,72,.42) 0%,rgba(214,166,72,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(232,36,36,.22) 0%,rgba(232,36,36,0) 60%),var(--surface)}
+.big.sponsors,.card.sponsors{background:radial-gradient(120% 140% at 0% 0%,rgba(255,61,174,.40) 0%,rgba(255,61,174,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(45,143,255,.26) 0%,rgba(45,143,255,0) 60%),var(--surface)}
 .big.events,.card.events{background:radial-gradient(120% 140% at 0% 0%,rgba(155,92,255,.45) 0%,rgba(155,92,255,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(255,61,174,.28) 0%,rgba(255,61,174,0) 60%),var(--surface)}
 .big .pop{background:#F5F5F5;color:#0A0A0A;box-shadow:0 0 18px rgba(255,255,255,.25)}
 .big-go{opacity:.5}
