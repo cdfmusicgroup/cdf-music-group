@@ -226,7 +226,7 @@ for e in E:
     elif e[3] == 'winners':
         months[key] += entry('cdf','Oct 14','2026','Contest','Meet the winners: Trevor Vaughan and Trey Lindsley','Trevor took the CDF Pick with &#8220;What Kind of Man.&#8221; Trey, aka TREYL, won the public vote with &#8220;Firefly.&#8221;','winners','Meet the winners',[('trevorvaughan-sm.jpg','Trevor Vaughan'),('treylindsley-sm.jpg','Trey Lindsley')])
     elif e[3] == 'finalfive':
-        months[key] += entry('cdf','Oct 7','2026','Contest','The Final Five are in. Voting is open.','Trevor Vaughan, Trey Lindsley, Little Victory, Claire McCarty and Matt Batchelor. Public voting ran through October 13.','winners#final-five','See the finalists')
+        months[key] += entry('cdf','Oct 7','2026','Contest','The Final Five were named. Voting closed October 13.','Trevor Vaughan, Trey Lindsley, Little Victory, Claire McCarty and Matt Batchelor. Trevor took the CDF Pick and Trey won the public vote.','winners#final-five','See the finalists')
     else:
         _, _, day, kind, tag, title, dek, link, lt = e
         pic = None
