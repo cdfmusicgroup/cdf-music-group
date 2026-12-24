@@ -4,6 +4,7 @@
 :root{--bg:#0A0A0A;--ink:#F5F5F5;--muted:#9A9A9A;--line:#222;--field:#161616;--blue:#1F6FE0;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{overflow-x:clip}
 body{font:400 17px/1.5 'Barlow',-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 main{max-width:600px;margin:0 auto;padding:28px 20px 64px}
@@ -37,17 +38,31 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 .err{color:#FF8A8A;font-size:15px;margin:10px 0 0}
 .signin{max-width:360px;margin:16vh auto 0}
 
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);opacity:0;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 40px)}
-.toast.show{opacity:1}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:10px;transform:translate(-50%,16px) scale(.96);opacity:0;filter:blur(4px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .15s,filter .18s;pointer-events:none;width:max-content;max-width:calc(100% - 40px)}
+.toast.show{opacity:1;transform:translate(-50%,0);filter:none;transition-duration:.35s,.25s,.3s}
+.toast.act.show{pointer-events:auto}
+.toast svg{flex:none}
+.toast svg path{stroke-dasharray:24;stroke-dashoffset:24}
+.toast.show svg path{animation:draw .35s ease-out .15s forwards}
+.toast button{flex:none;margin:-6px -8px -6px 4px;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:#0A0A0A;color:#F5F5F5;font-weight:500;cursor:pointer}
+@keyframes draw{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* feel */
 .enter{animation:enter .22s ease-out both}
-@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* deeper screens slide in from the right, going back from the left */
+.enter.fwd{animation:fwd .26s cubic-bezier(.22,1,.36,1) both}
+.enter.bk{animation:bk .26s cubic-bezier(.22,1,.36,1) both}
+@keyframes fwd{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes bk{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
 .list a,.btn,.link,.back{transition:transform .12s ease,opacity .12s ease;-webkit-tap-highlight-color:transparent}
 .list a:active,.btn:active{transform:scale(.97)}
-.list li.out{animation:out .35s ease-in forwards}
-@keyframes out{to{opacity:0;transform:translateX(40px);height:0;margin:0;padding:0}}
+/* a handled row slides away, then its gap folds shut */
+.list li.out{overflow:hidden;opacity:0;transform:translateX(32px);transition:opacity .16s ease,transform .16s ease,height .3s cubic-bezier(.22,1,.36,1) .12s}
+.num{display:inline-block}
+.num.bump{animation:bump .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bump{from{transform:scale(.6);filter:blur(3px);opacity:.4}to{transform:none;filter:none;opacity:1}}
 
 /* level meter: today's progress in the four CDF colors */
 .meter{display:flex;flex-direction:column;gap:4px;margin:0 0 24px}
@@ -61,10 +76,14 @@ textarea{min-height:240px;resize:vertical;line-height:1.5}
 @keyframes peak{50%{filter:brightness(1.6)}}
 
 .clear{padding:40px 0 8px;text-align:center}
+.done-check{display:block;margin:0 auto 14px;animation:bob .5s cubic-bezier(.3,1.6,.5,1) both}
+.done-check circle{fill:#2D8FFF}
+.done-check path{fill:none;stroke:#0A0A0A;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .45s ease-out .2s forwards}
+@keyframes bob{from{transform:scale(.4) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
 .clear b{display:block;font-size:30px;font-weight:500;margin-bottom:4px}
 .clear .why{font-size:17px}
 .clear .note{margin-top:16px}
-@media (prefers-reduced-motion:reduce){.enter,.list li.out,.meter.peak span i{animation:none!important}.meter i{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.enter,.meter.peak span i,.num.bump,.done-check,.toast svg path{animation:none!important}.done-check path,.toast svg path{stroke-dashoffset:0}.meter i{transition:none!important}}
 
 /* three lists */
 .tabs{display:flex;gap:6px;margin:0 0 22px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:12px}
@@ -163,3 +182,52 @@ a.link{text-decoration:none}
 .why.hot{color:#2D8FFF}
 .pick.three .ghost{min-width:0;padding:0 8px}
 .btn.connect{margin-top:14px}
+
+/* swipe deck: go through a list one card at a time */
+.swipe{display:flex;align-items:center;gap:14px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;text-decoration:none;transition:transform .12s ease;-webkit-tap-highlight-color:transparent}
+.swipe:active{transform:scale(.97)}
+.swipe .stack{position:relative;flex:none;width:30px;height:36px}
+.swipe .stack i{position:absolute;inset:0;border-radius:6px;background:#2D8FFF}
+.swipe .stack i:nth-child(1){transform:rotate(-12deg) translateX(-3px);background:#FF3DAE}
+.swipe .stack i:nth-child(2){transform:rotate(8deg) translateX(3px);background:#9B5CFF}
+.swipe span{flex:1;min-width:0}
+.swipe b{display:block;font-weight:500}
+.swipe .why{margin:0}
+.dmeter{display:flex;gap:4px;height:6px;margin:0 0 18px}
+.dmeter span{flex:1;border-radius:3px;background:#1c1c1c;overflow:hidden}
+.dmeter i{display:block;height:100%;width:0;border-radius:3px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.dmeter span:nth-child(1) i{background:#2D8FFF}
+.dmeter span:nth-child(2) i{background:#9B5CFF}
+.dmeter span:nth-child(3) i{background:#FF3DAE}
+.dmeter span:nth-child(4) i{background:#E82424}
+.deck{position:relative;height:clamp(320px,56vh,460px)}
+.card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:22px;border-radius:22px;color:#0A0A0A;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .32s;will-change:transform}
+.card.artists{background:#2D8FFF}
+.card.sponsors{background:#C49A3C}
+.card.events{background:#9B5CFF}
+.card.under{transform:translateY(14px) scale(.94);opacity:.45;pointer-events:none}
+.card.drag{transition:none;cursor:grabbing}
+.card.fly-r{transform:translateX(130%) rotate(16deg)!important;opacity:0}
+.card.fly-l{transform:translateX(-130%) rotate(-16deg)!important;opacity:0}
+.card.fly-u{transform:translateY(-90%) scale(.9)!important;opacity:0}
+.card.back-in{animation:backin .35s cubic-bezier(.22,1,.36,1)}
+.card.promote{animation:promote .3s cubic-bezier(.22,1,.36,1)}
+@keyframes promote{from{transform:translateY(14px) scale(.94);opacity:.45}}
+@keyframes backin{from{transform:translateY(-30px) scale(.96);opacity:0}}
+.card .kind{position:absolute;top:18px;left:20px;padding:5px 12px;border-radius:14px;background:#0A0A0A;color:#F5F5F5;font-size:14px;font-weight:500}
+.card .hint{position:absolute;top:18px;right:20px;padding:4px 10px;border:2px solid #0A0A0A;border-radius:10px;font-size:14px;font-weight:700;opacity:0}
+.card .cname{font-size:34px;font-weight:500;line-height:1.05;letter-spacing:-.01em;overflow-wrap:anywhere}
+.card .cline{font-size:17px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.card .links{margin:8px 0 0}
+.card .links a{border-color:rgba(10,10,10,.4);color:#0A0A0A}
+.dpick{display:flex;gap:10px;margin-top:22px}
+.dpick .ghost{min-height:52px;min-width:0;padding:0 8px}
+.dpick .btn{flex:1.4;margin:0;min-width:0;padding:0 8px}
+.dopen{margin-top:6px}
+.fin{position:relative;padding:56px 0 8px;text-align:center}
+.fin b{display:block;font-size:30px;font-weight:500;margin-bottom:4px;animation:bob .5s cubic-bezier(.3,1.6,.5,1) both}
+.burst{position:absolute;left:50%;top:84px;width:0;height:0}
+.burst i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:5px;animation:fly .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fly{from{transform:translate(0,0) scale(.2)}to{transform:translate(var(--x),var(--y)) scale(1);opacity:0}}
+.fin .btn{margin-top:28px}
+@media (prefers-reduced-motion:reduce){.card,.dmeter i{transition:none!important}.card.back-in,.card.promote,.fin b,.burst{animation:none!important}.burst{display:none}}
