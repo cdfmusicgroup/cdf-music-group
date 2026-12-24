@@ -26,6 +26,7 @@
 <link rel="preload" href="/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<script>document.documentElement.classList.add('js')</script>
 <style>@font-face{font-family:'Barlow Condensed';font-style:normal;font-display:swap;font-weight:400;src:url(/barlow-condensed-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-display:swap;font-weight:400;src:url(/barlow-condensed-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'Barlow Condensed';font-style:normal;font-display:swap;font-weight:600;src:url(/barlow-condensed-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -215,11 +216,117 @@ button:disabled{opacity:.4;cursor:not-allowed}
   .needs{padding:22px 16px}
 }
 
+.month-label,.entries{grid-column:1 / -1}
+.month-label{display:flex;align-items:baseline;gap:12px;margin-bottom:18px}
+.month-label .hd,.month-label small{position:static}
+.month-label small{margin:0}
+.entry{grid-template-columns:110px minmax(0,1fr) 200px}
+.entry.nopic{grid-template-columns:110px minmax(0,1fr)}
+@media (max-width:900px){.entry{grid-template-columns:64px minmax(0,1fr) 80px}.entry.nopic{grid-template-columns:64px minmax(0,1fr)}}
+
 .page-head{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:20px;align-items:end}
 .page-head .hd{grid-column:1 / span 7}
 .page-head p{grid-column:1 / span 6;margin:0}
 .filters{grid-column:8 / span 5;justify-self:end}
 @media (max-width:900px){.page-head .hd,.page-head p,.filters{grid-column:1 / -1;justify-self:start}}
+
+/* Wide screens: the page grows to 1360px; laptops and phones are unchanged */
+@media (min-width:1500px){:root{--wrap:1360px}}
+/* Motion: transitions.dev tokens and recipes (button press, sliding filter, error shake, success check, skeleton reveal) */
+:root{
+  --duration-micro:80ms;--duration-quick:150ms;--duration-fast:250ms;--duration-slow:400ms;--duration-very-slow:500ms;
+  --ease-smooth-out:cubic-bezier(0.22,1,0.36,1);--ease-bounce:cubic-bezier(0.34,1.36,0.64,1);
+  --press-hover-in:120ms;--press-hover-out:200ms;--press-dur:80ms;--press-release:150ms;--press-scale:0.97;
+  --shake-distance:6px;--shake-overshoot:4px;--error:#B3261E;
+}
+.btn,.filters button,.strip-btn,.follow a,.linkgrid a,.ep-play{transition:scale var(--press-release) var(--ease-smooth-out),background-color var(--press-hover-out) ease,color var(--press-hover-out) ease,border-color var(--press-hover-out) ease}
+@media (hover:hover) and (pointer:fine){
+  .btn:hover,.filters button:hover,.strip-btn:hover,.follow a:hover,.linkgrid a:hover,.ep-play:hover{transition-duration:var(--press-release),var(--press-hover-in),var(--press-hover-in),var(--press-hover-in)}
+  .tile:hover{transition-duration:var(--press-hover-in)}
+}
+.btn:active,.filters button:active,.strip-btn:active,.follow a:active,.linkgrid a:active,.ep-play:active{scale:var(--press-scale);transition-duration:var(--press-dur),var(--press-hover-in),var(--press-hover-in),var(--press-hover-in)}
+.btn:disabled:active,.strip-btn:disabled:active{scale:none}
+.lk{transition:background-size var(--duration-fast) var(--ease-smooth-out)}
+.tile{transition:opacity var(--press-hover-out) ease}
+.nav-mobile{transition:opacity var(--duration-fast) var(--ease-smooth-out),visibility var(--duration-fast) linear}
+.nav-hamburger span{transition:transform var(--duration-fast) var(--ease-smooth-out),opacity var(--duration-quick) ease}
+.filters{position:relative}
+.filters .f-pill{position:absolute;left:0;top:0;width:100px;height:0;background:var(--ink);box-shadow:inset 0 -3px 0 var(--blue);transform-origin:0 0;transform:scaleX(0);transition:transform var(--duration-fast) var(--ease-smooth-out);pointer-events:none;z-index:0}
+.filters.has-pill button{position:relative;z-index:1}
+.filters.has-pill button[aria-pressed="true"]{background:transparent;color:var(--paper);box-shadow:none}
+.field{transition:border-color var(--duration-quick) ease-out}
+.field.is-error{border-color:var(--error)}
+.consent.is-error legend{color:var(--error)}
+.is-shaking{animation:t-shake 280ms linear}
+@keyframes t-shake{
+  0%{transform:translateX(0);animation-timing-function:var(--ease-smooth-out)}
+  28.57%{transform:translateX(var(--shake-distance));animation-timing-function:var(--ease-smooth-out)}
+  57.14%{transform:translateX(calc(var(--shake-distance) * -1));animation-timing-function:var(--ease-smooth-out)}
+  78.57%{transform:translateX(var(--shake-overshoot));animation-timing-function:var(--ease-smooth-out)}
+  100%{transform:translateX(0)}
+}
+.t-check{display:inline-block;vertical-align:-3px;margin-right:8px;color:var(--blue);opacity:0}
+.t-check svg{display:block;overflow:visible}
+.t-check path{stroke-dasharray:17;stroke-dashoffset:17}
+.t-check[data-state="in"]{animation:t-check-in var(--duration-very-slow) var(--ease-smooth-out) forwards,t-check-bob var(--duration-very-slow) var(--ease-bounce) forwards}
+.t-check[data-state="in"] path{animation:t-check-draw var(--duration-very-slow) var(--ease-smooth-out) var(--duration-micro) forwards}
+@keyframes t-check-in{from{opacity:0;transform:rotate(80deg);filter:blur(8px)}to{opacity:1;transform:rotate(0);filter:blur(0)}}
+@keyframes t-check-bob{from{translate:0 12px}to{translate:0 0}}
+@keyframes t-check-draw{to{stroke-dashoffset:0}}
+html.js .pic img,html.js .thumb img,html.js .yt img{opacity:0;filter:blur(2px);transition:opacity var(--duration-slow) ease-in-out,filter var(--duration-slow) ease-in-out}
+html.js .pic.is-loaded img,html.js .thumb.is-loaded img,html.js .yt.is-loaded img{opacity:1;filter:none}
+html.js .pic:not(.is-loaded),html.js .thumb:not(.is-loaded),html.js .yt:not(.is-loaded) img{animation:t-pulse 1000ms linear infinite}
+@keyframes t-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* Page to page cross fade (browsers without support just change pages) */
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:var(--duration-fast);animation-timing-function:var(--ease-smooth-out)}
+
+/* Phone menu: slides in from the side, links follow in a short stagger */
+.nav-mobile{opacity:1;transform:translateX(100%);transition:transform var(--duration-slow) var(--ease-smooth-out),visibility 0s linear var(--duration-slow)}
+.nav-mobile.open{transform:translateX(0);transition:transform var(--duration-slow) var(--ease-smooth-out),visibility 0s linear 0s}
+html.js .nav-mobile li,html.js .nav-mobile .m-acts{opacity:0;transform:translateX(24px);transition:opacity var(--duration-quick) ease,transform var(--duration-quick) ease}
+html.js .nav-mobile.open li,html.js .nav-mobile.open .m-acts{opacity:1;transform:none;transition:opacity var(--duration-slow) var(--ease-smooth-out),transform var(--duration-slow) var(--ease-smooth-out)}
+html.js .nav-mobile.open li:nth-child(1){transition-delay:80ms}html.js .nav-mobile.open li:nth-child(2){transition-delay:120ms}html.js .nav-mobile.open li:nth-child(3){transition-delay:160ms}
+html.js .nav-mobile.open li:nth-child(4){transition-delay:200ms}html.js .nav-mobile.open li:nth-child(5){transition-delay:240ms}html.js .nav-mobile.open li:nth-child(6){transition-delay:280ms}html.js .nav-mobile.open li:nth-child(7){transition-delay:320ms}html.js .nav-mobile.open .m-acts{transition-delay:360ms}
+/* Loading spinner inside buttons while a form sends */
+.btn.is-loading{position:relative;color:transparent !important;pointer-events:none}
+.btn.is-loading::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid var(--spin,var(--paper));border-right-color:transparent;animation:t-spin 700ms linear infinite}
+.btn-line.is-loading::after{--spin:var(--ink)}
+@keyframes t-spin{to{transform:rotate(360deg)}}
+/* Copy button label swap */
+.copy-label{display:inline-block;transition:opacity var(--duration-quick) ease-in-out,filter var(--duration-quick) ease-in-out}
+.copy-label.is-swapping{opacity:0;filter:blur(2px)}
+/* Videos that load on tap */
+.yt{position:absolute;inset:0;cursor:pointer;background:var(--studio)}
+.yt img{width:100%;height:100%;object-fit:cover}
+html:not(.js) .yt{display:none}
+.yt-play{position:absolute;left:50%;top:50%;width:64px;height:46px;margin:-23px 0 0 -32px;display:grid;place-items:center;border:0;background:var(--ink);color:var(--paper);box-shadow:inset 0 -3px 0 var(--blue);cursor:pointer;transition:scale var(--press-release) var(--ease-smooth-out),background-color var(--press-hover-out) ease}
+.yt-play svg{fill:currentColor}
+@media (hover:hover) and (pointer:fine){.yt:hover .yt-play{background:var(--blue);transition-duration:var(--press-release),var(--press-hover-in)}}
+.yt-play:active{scale:var(--press-scale)}
+.yt-play:focus-visible{outline:2px solid var(--blue);outline-offset:3px;transition:none}
+@media (prefers-reduced-motion:reduce){
+  @view-transition{navigation:none}
+  .nav-mobile,.nav-mobile.open{transform:none}
+  .nav-mobile{visibility:hidden;opacity:0}.nav-mobile.open{visibility:visible;opacity:1}
+  html.js .nav-mobile li,html.js .nav-mobile .m-acts{transform:none}
+  .btn.is-loading::after{animation-duration:1600ms}
+  .copy-label.is-swapping{filter:none}
+}
+/* Review fixes: comfortable line length, and bigger tap areas for text links on touch screens */
+main p{max-width:70ch}
+@media (pointer:coarse){
+  a.lk,a.go,a.crumb,a.ig,.foot-col a,.supporters a{position:relative}
+  a.lk::after,a.go::after,a.crumb::after,a.ig::after,.foot-col a::after,.supporters a::after{content:"";position:absolute;left:0;right:0;top:-10px;bottom:-10px}
+  .foot-col{gap:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .btn:active,.filters button:active,.strip-btn:active,.follow a:active,.linkgrid a:active,.ep-play:active{scale:none}
+  .is-shaking,.pic,.thumb,.yt img,.t-check,.t-check path{animation:none !important}
+  .t-check{opacity:1}.t-check path{stroke-dashoffset:0}
+  html.js .pic img,html.js .thumb img,html.js .yt img{filter:none}
+}
 </style>
 </head>
 <body>
@@ -728,6 +835,81 @@ hamburger.addEventListener('click', () => setMenu(!mobileMenu.classList.contains
 mobileMenu.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setMenu(false)));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 
+
+// MOTION HELPERS (transitions.dev recipes): error shake and success check, used by every form
+function cdfShake(el) {
+  el.classList.add('is-error');
+  el.classList.remove('is-shaking'); void el.offsetWidth; el.classList.add('is-shaking');
+  setTimeout(() => el.classList.remove('is-shaking'), 300);
+  const clear = () => el.classList.remove('is-error');
+  el.addEventListener('input', clear, { once: true });
+  el.addEventListener('change', clear, { once: true });
+}
+function cdfCheck(target, text) {
+  target.textContent = '';
+  const c = document.createElement('span');
+  c.className = 't-check';
+  c.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  target.append(c);
+  if (text) target.append(document.createTextNode(text));
+  requestAnimationFrame(() => c.setAttribute('data-state', 'in'));
+}
+
+// BUTTON LOADING: spinner inside the button, width held so nothing jumps
+function cdfLoading(btn, on) {
+  if (on) { btn.style.minWidth = btn.offsetWidth + 'px'; btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); }
+  else { btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.style.minWidth = ''; }
+}
+// COPY BUTTONS: copy text, swap the label to a check and "Copied", then back
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  const label = btn.querySelector('.copy-label') || btn;
+  const original = label.textContent;
+  btn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(btn.dataset.copy); } catch (e) { window.location.href = 'mailto:' + btn.dataset.copy; return; }
+    label.classList.add('is-swapping');
+    setTimeout(() => { cdfCheck(label, 'Copied'); label.classList.remove('is-swapping'); }, 150);
+    setTimeout(() => { label.classList.add('is-swapping'); setTimeout(() => { label.textContent = original; label.classList.remove('is-swapping'); }, 150); }, 2200);
+  });
+});
+// VIDEOS: the real YouTube player loads only when someone taps play
+document.querySelectorAll('.yt').forEach(box => {
+  box.addEventListener('click', () => {
+    const f = document.createElement('iframe');
+    f.src = box.dataset.src + (box.dataset.src.includes('?') ? '&' : '?') + 'autoplay=1';
+    f.title = box.dataset.title;
+    f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+    f.allowFullscreen = true;
+    box.replaceWith(f);
+    f.focus();
+  });
+});
+// SLIDING FILTER: one bar slides to the chosen filter instead of jumping
+document.querySelectorAll('.filters').forEach(bar => {
+  const btns = [...bar.querySelectorAll('button')];
+  if (!btns.length) return;
+  const pill = document.createElement('span');
+  pill.className = 'f-pill'; pill.setAttribute('aria-hidden', 'true');
+  bar.prepend(pill); bar.classList.add('has-pill');
+  const move = animate => {
+    const b = btns.find(x => x.getAttribute('aria-pressed') === 'true') || btns[0];
+    if (!animate) pill.style.transition = 'none';
+    pill.style.height = b.offsetHeight + 'px';
+    pill.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px) scaleX(${b.offsetWidth / 100})`;
+    if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+  };
+  move(false);
+  btns.forEach(b => b.addEventListener('click', () => requestAnimationFrame(() => move(true))));
+  addEventListener('resize', () => move(false));
+  if (document.fonts) document.fonts.ready.then(() => move(false));
+});
+// THUMBNAILS: soft pulse until each image arrives, then a quick fade in
+document.querySelectorAll('.pic img, .thumb img, .yt img').forEach(img => {
+  const box = img.parentElement;
+  const done = () => box.classList.add('is-loaded');
+  if (img.complete && img.naturalWidth) done();
+  else { img.addEventListener('load', done); img.addEventListener('error', done); }
+});
+
 // NEWSLETTER SIGNUP: HubSpot Forms API (no embed, no iframe). Works for every form with class js-sub.
 const HUBSPOT_PORTAL_ID = '245925121';
 const HUBSPOT_FORM_GUID = '91a94f55-706a-4075-9ab7-ff3778b69ea8';
@@ -740,11 +922,12 @@ document.querySelectorAll('.js-sub').forEach(form => {
     const email = input.value.trim();
     if (!email || !input.checkValidity()) {
       msg.textContent = 'Please enter a valid email.';
+      cdfShake(input);
       input.focus();
       return;
     }
     btn.disabled = true;
-    btn.textContent = 'Sending';
+    cdfLoading(btn, true);
     msg.textContent = '';
     try {
       const res = await fetch(
@@ -761,10 +944,12 @@ document.querySelectorAll('.js-sub').forEach(form => {
       if (!res.ok) throw new Error('Submission failed');
       input.value = '';
       input.disabled = true;
+      cdfLoading(btn, false);
       btn.textContent = 'Subscribed';
-      msg.textContent = "You're in. Watch your inbox.";
+      cdfCheck(msg, "You're in. Watch your inbox.");
     } catch (err) {
       msg.textContent = 'Something went wrong. Please try again.';
+      cdfLoading(btn, false);
       btn.disabled = false;
       btn.textContent = 'Subscribe';
     }
