@@ -21,7 +21,7 @@
       sig.social.map(function (x) { return esc(x.label); }).join(" · ") + "</span></div>";
   }
   // Where you are: home (two big buttons), one side (Artists or Sponsors), or one list on that side.
-  var place = { area: "", sec: "" };
+  var place = { area: "", sec: "", swipe: false };
   var reasons = {}; // deal id -> today's reason, so the deal page opens the right draft
   var justDone = null; // { hash, id, row } handled a moment ago, slides out of its list
   var AREAS = {
@@ -85,11 +85,21 @@
   function dayKey() { return "cdf-crm-done-" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
   function doneToday() { try { return Number(localStorage.getItem(dayKey())) || 0; } catch (e) { return 0; } }
   function addDone() { try { localStorage.setItem(dayKey(), String(doneToday() + 1)); } catch (e) {} }
+  // Which way the next screen slides in: deeper screens from the right, back from the left.
+  var navDir = "", lastDepth = 0;
+  function depthOf(h) {
+    if (!h) return 0;
+    if (h === "ask") return 1;
+    var m = /^(artists|sponsors|events)(\/[a-z]+)?(\/swipe)?$/.exec(h);
+    return m ? 1 + (m[2] ? 1 : 0) + (m[3] ? 1 : 0) : 3;
+  }
   function show(html) {
     app.innerHTML = html;
-    app.classList.remove("enter");
+    app.classList.remove("enter", "fwd", "bk");
     void app.offsetWidth;
     app.classList.add("enter");
+    if (navDir) app.classList.add(navDir);
+    navDir = "";
   }
   function meter(done, left) {
     var pct = done + left ? Math.round((done / (done + left)) * 100) : 100;
@@ -137,11 +147,20 @@
     return msg;
   }
   var t;
-  function toast(msg) {
-    toastEl.textContent = msg;
+  var CHECK = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#2D8FFF"></circle><path d="M5.5 10.5 L8.5 13.5 L14.5 7" fill="none" stroke="#0A0A0A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+  // opts.ok adds a check that draws itself; opts.undo adds an Undo button.
+  function toast(msg, opts) {
+    opts = opts || {};
+    toastEl.classList.remove("show", "act");
+    void toastEl.offsetWidth;
+    toastEl.innerHTML = (opts.ok ? CHECK : "") + "<span>" + esc(msg) + "</span>" + (opts.undo ? '<button type="button">Undo</button>' : "");
+    if (opts.undo) {
+      toastEl.classList.add("act");
+      toastEl.querySelector("button").onclick = function () { toastEl.classList.remove("show", "act"); opts.undo(); };
+    }
     toastEl.classList.add("show");
     clearTimeout(t);
-    t = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+    t = setTimeout(function () { toastEl.classList.remove("show", "act"); }, opts.ms || 2400);
   }
   function failed(e) {
     if (e && e.message === "signed out") return;
@@ -202,22 +221,42 @@
     var src = s.source === "form" ? "Your form" : s.source === "email" ? "Emailed you" : "Reached out";
     return [src + (s.received ? " " + day(s.received) : ""), s.where, s.message].filter(Boolean).join(" · ");
   }
-  function suggestionRow(s) {
+  function lineFor(s) {
     var sec = place.sec;
-    var line = sec === "inbox" || sec === "pitched" || sec === "bench" ? inboxLine(s) : sec === "nearby"
+    return sec === "inbox" || sec === "pitched" || sec === "bench" ? inboxLine(s) : sec === "nearby"
       ? [s.playing, s.sound].filter(Boolean).join(" · ")
       : (s.kind === "Sponsor" ? "Sponsor" : "Artist") + (s.why ? " · " + s.why : "");
+  }
+  function suggestionRow(s) {
+    var sec = place.sec;
+    var line = lineFor(s);
     var q = quick(s, false);
     return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
       '</span><span class="why clamp' + (sec === "pitched" && s.replied ? " hot" : "") + '">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
   }
-  function clear(head, line) {
-    return '<div class="clear"><b>' + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
+  var DONE_CHECK = '<svg class="done-check" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"></circle><path d="M20 33 L28 41 L45 24"></path></svg>';
+  function clear(head, line, ok) {
+    return '<div class="clear">' + (ok ? DONE_CHECK : "") + "<b>" + esc(head) + '</b><span class="why">' + esc(line) + "</span>" + sampleNote() + "</div>";
   }
-  function slideOut(gone, stillThere) {
+  // The row just handled slides away, its gap folds shut, then the count ticks down.
+  function slideOut(gone, stillThere, after) {
     if (!gone || stillThere) return;
     var li = app.querySelector('li[data-id="' + CSS.escape(gone.id) + '"]');
-    if (li) setTimeout(function () { li.classList.add("out"); setTimeout(function () { li.remove(); }, 360); }, 250);
+    if (!li) return;
+    setTimeout(function () {
+      li.style.height = li.offsetHeight + "px";
+      void li.offsetWidth;
+      li.classList.add("out");
+      li.style.height = "0px";
+      setTimeout(function () { li.remove(); if (after) after(); }, 460);
+    }, 250);
+  }
+  function bump(el, n) {
+    if (!el) return;
+    el.textContent = n;
+    el.classList.remove("bump");
+    void el.offsetWidth;
+    el.classList.add("bump");
   }
 
   // Ask Claude: research requests saved in HubSpot and answered by the research run.
@@ -333,22 +372,183 @@
         html += '<p class="sub">&nbsp;</p>' + clear("Couldn't load these", "Try again in a minute.");
       } else if (!found.length) {
         var done = isToday ? doneToday() : 0;
-        html += '<p class="sub">' + (done ? done + " done today" : "&nbsp;") + "</p>" + clear(EMPTY[place.sec][0], EMPTY[place.sec][1]);
+        html += '<p class="sub">' + (done ? done + " done today" : "&nbsp;") + "</p>" + clear(EMPTY[place.sec][0], EMPTY[place.sec][1], true);
       } else {
         var SUB = {
-          today: found.length === 1 ? "1 to go" : found.length + " to go",
-          open: found.length + " open",
-          inbox: found.length + " new · add, bench or archive",
-          pitched: found.length + " pitched · replies first",
-          bench: found.length + " on the bench",
-          nearby: found.length + " new · pick what happens next",
-          prospects: found.length + " new · pick what happens next",
+          today: " to go",
+          open: " open",
+          inbox: " new · add, bench or archive",
+          pitched: " pitched · replies first",
+          bench: " on the bench",
+          nearby: " new · pick what happens next",
+          prospects: " new · pick what happens next",
         };
-        html += '<p class="sub">' + esc(SUB[place.sec]) + "</p>" + sampleNote() +
+        // While the row just handled slides away, the count still includes it, then ticks down.
+        var shown = rows.length !== found.length ? rows.length : found.length;
+        html += '<p class="sub"><span class="num" id="count">' + shown + "</span>" + esc(SUB[place.sec]) + "</p>" + sampleNote() +
+          (SWIPEABLE[place.sec] ? swipeLink(found.length) : "") +
           '<ul class="list">' + rows.map(place.sec === "open" ? openRow : isToday ? dealRow : suggestionRow).join("") + "</ul>";
       }
       show(html);
-      slideOut(gone, still);
+      slideOut(gone, still, function () { bump(document.getElementById("count"), found.length); var sw = document.getElementById("swn"); if (sw) sw.textContent = swipeCount(found.length); });
+    }).catch(failed);
+  }
+
+  // Swipe deck: the same list, one card at a time. Right adds to deals, left archives,
+  // up benches. Each choice waits a few seconds (Undo) before it is saved to HubSpot.
+  var SWIPEABLE = { inbox: true, pitched: true, nearby: true, prospects: true };
+  function swipeCount(n) { return n === 1 ? "1 card" : n + " cards"; }
+  function swipeLink(n) {
+    return '<a class="swipe" href="#' + curHash() + '/swipe"><span class="stack" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      '<span><b>Swipe through them</b><span class="why" id="swn">' + swipeCount(n) + "</span></span>" +
+      '<span class="big-go" style="position:static;font-size:28px" aria-hidden="true">›</span></a>';
+  }
+  var ACTS = {
+    r: { op: "add", label: "Add to deals", hint: "ADD", toast: "Added to deals", fly: "fly-r" },
+    l: { op: "archive", label: "Archive", hint: "ARCHIVE", toast: "Archived", fly: "fly-l" },
+    u: { op: "bench", label: "Bench", hint: "BENCH", toast: "On the bench", fly: "fly-u" },
+  };
+  var pending = null; // { s, act, timer } waiting out its Undo time
+  function commit(p) {
+    clearTimeout(p.timer);
+    if (pending === p) pending = null;
+    var body = { dealId: p.s.id };
+    if (p.act.op === "archive") body.confirmed = true;
+    return fetch("/api/crm?op=" + p.act.op, { method: "POST", credentials: "same-origin", keepalive: true,
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(friendly(d.error)); }); })
+      .catch(function (e) {
+        toast(shortName(p.s.name) + ": " + e.message);
+        if (p.onFail) p.onFail();
+      });
+  }
+  function flush() { return pending ? commit(pending) : Promise.resolve(); }
+  window.addEventListener("pagehide", function () { if (pending) commit(pending); });
+
+  var deckKeys = null;
+  function deck() {
+    var a = AREAS[place.area], x = sectionOf(place.area, place.sec);
+    var head = '<a class="back" href="#' + curHash() + '">‹ ' + esc(x.label) + "</a><h1>" + esc(x.label) + "</h1>";
+    var tab = curHash() + "/swipe";
+    if (app.getAttribute("data-tab") !== tab) show(head + '<p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", tab);
+    load().then(function (data) {
+      var cards = pick(data, place.area, place.sec).slice();
+      var total = cards.length, counts = { r: 0, l: 0, u: 0 }, busy = false;
+      show(head + '<p class="sub" id="dleft"></p>' + sampleNote() +
+        '<div class="dmeter" aria-hidden="true"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>' +
+        '<div class="deck" id="deck"></div><div id="dctl"></div>');
+      var deckEl = document.getElementById("deck"), ctl = document.getElementById("dctl");
+
+      function cardHtml(s, under) {
+        var q = quick(s, false);
+        return '<div class="card ' + place.area + (under ? " under" : "") + '"' + (under ? ' aria-hidden="true"' : "") + ">" +
+          '<span class="kind">' + esc(x.label) + '</span><span class="hint"></span>' +
+          '<span class="cname">' + esc(shortName(s.name)) + '</span><span class="cline">' + esc(lineFor(s)) + "</span>" +
+          (q.length && !under ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</div>";
+      }
+      function progress() {
+        var done = total - cards.length;
+        document.getElementById("dleft").textContent = cards.length ? cards.length + " of " + total + " left" : "All " + total + " done";
+        var frac = total ? done / total : 1;
+        Array.prototype.forEach.call(app.querySelectorAll(".dmeter i"), function (b, k) {
+          b.style.width = Math.max(0, Math.min(1, frac * 4 - k)) * 100 + "%";
+        });
+      }
+      function finish() {
+        var colors = ["#2D8FFF", "#9B5CFF", "#FF3DAE", "#E82424"], dots = "";
+        for (var k = 0; k < 16; k++) {
+          var ang = (k / 16) * Math.PI * 2, r = 110 + (k % 3) * 34;
+          dots += '<i style="background:' + colors[k % 4] + ";--x:" + Math.round(Math.cos(ang) * r) + "px;--y:" + Math.round(Math.sin(ang) * r) + "px;animation-delay:" + (k % 4) * 0.04 + 's"></i>';
+        }
+        var parts = [counts.r ? counts.r + " added" : "", counts.u ? counts.u + " benched" : "", counts.l ? counts.l + " archived" : ""].filter(Boolean);
+        deckEl.outerHTML = '<div class="fin"><div class="burst" aria-hidden="true">' + dots + "</div><b>" + (total ? "That's all of them" : "Nothing to swipe") + '</b><span class="why">' +
+          esc(parts.length ? parts.join(", ") : x.sub) + '</span><a class="btn" href="#' + curHash() + '">Back to ' + esc(x.label) + "</a></div>";
+        ctl.innerHTML = "";
+        if (navigator.vibrate) navigator.vibrate([10, 40, 10]);
+      }
+      function draw(promoted) {
+        progress();
+        if (!cards.length) return finish();
+        deckEl.innerHTML = (cards[1] ? cardHtml(cards[1], true) : "") + cardHtml(cards[0], false);
+        ctl.innerHTML = '<div class="dpick"><button class="ghost" type="button" data-k="l">Archive</button><button class="ghost" type="button" data-k="u">Bench</button>' +
+          '<button class="btn" type="button" data-k="r">Add to deals</button></div>' +
+          '<a class="link dopen" href="#' + encodeURIComponent(cards[0].id) + '">Open ' + esc(shortName(cards[0].name)) + " to write to them</a>";
+        Array.prototype.forEach.call(ctl.querySelectorAll("[data-k]"), function (b) { b.onclick = function () { go(b.getAttribute("data-k")); }; });
+        var top = deckEl.querySelector(".card:not(.under)");
+        if (promoted) top.classList.add("promote");
+        drag(top);
+      }
+      function go(k) {
+        if (busy || !cards.length) return;
+        busy = true;
+        var act = ACTS[k], s = cards[0], top = deckEl.querySelector(".card:not(.under)");
+        if (pending) commit(pending);
+        if (navigator.vibrate) navigator.vibrate(8);
+        top.classList.remove("drag");
+        top.classList.add(act.fly);
+        counts[k]++;
+        var p = { s: s, act: act };
+        p.onFail = function () { putBack(p, k); };
+        p.timer = setTimeout(function () { commit(p); }, 4000);
+        pending = p;
+        toast(act.toast + ": " + shortName(s.name), { ok: true, ms: 4000, undo: function () {
+          if (pending !== p) return;
+          clearTimeout(p.timer); pending = null; putBack(p, k);
+        } });
+        setTimeout(function () { cards.shift(); busy = false; draw(true); }, 280);
+      }
+      function putBack(p, k) {
+        if (app.getAttribute("data-tab") !== tab) return;
+        if (!deckEl.isConnected) { deckEl = document.createElement("div"); deckEl.className = "deck"; deckEl.id = "deck"; var fin = app.querySelector(".fin"); if (fin) fin.replaceWith(deckEl); }
+        counts[k] = Math.max(0, counts[k] - 1);
+        cards.unshift(p.s);
+        draw();
+        var top = deckEl.querySelector(".card:not(.under)");
+        if (top) top.classList.add("back-in");
+      }
+      function drag(card) {
+        if (!card) return;
+        var hint = card.querySelector(".hint"), sx = 0, sy = 0, dx = 0, dy = 0, down = false, moving = false;
+        card.addEventListener("pointerdown", function (e) { if (busy) return; down = true; moving = false; sx = e.clientX; sy = e.clientY; dx = dy = 0; });
+        card.addEventListener("pointermove", function (e) {
+          if (!down) return;
+          dx = e.clientX - sx; dy = e.clientY - sy;
+          if (!moving && Math.abs(dx) + Math.abs(dy) > 8) {
+            moving = true; card.classList.add("drag");
+            try { card.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+          if (!moving) return;
+          var up = dy < -40 && Math.abs(dy) > Math.abs(dx);
+          card.style.transform = "translate(" + dx + "px," + Math.min(0, dy) * (up ? 1 : 0.25) + "px) rotate(" + dx / 18 + "deg)";
+          var k = up ? "u" : dx > 40 ? "r" : dx < -40 ? "l" : "";
+          hint.textContent = k ? ACTS[k].hint : "";
+          hint.style.opacity = k ? Math.min(1, Math.max(Math.abs(dx), -dy) / 110) : 0;
+        });
+        function end() {
+          if (!down) return;
+          down = false;
+          if (!moving) return;
+          var up = dy < -90 && Math.abs(dy) > Math.abs(dx);
+          var k = up ? "u" : dx > 100 ? "r" : dx < -100 ? "l" : "";
+          if (k) { go(k); return; }
+          card.classList.remove("drag");
+          card.style.transform = "";
+          hint.style.opacity = 0;
+        }
+        card.addEventListener("pointerup", end);
+        card.addEventListener("pointercancel", end);
+        // A drag that ends on a link doesn't open it.
+        card.addEventListener("click", function (e) { if (moving) { e.preventDefault(); e.stopPropagation(); } }, true);
+      }
+      if (deckKeys) document.removeEventListener("keydown", deckKeys);
+      deckKeys = function (e) {
+        if (app.getAttribute("data-tab") !== tab || /INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
+        var k = { ArrowRight: "r", ArrowLeft: "l", ArrowUp: "u" }[e.key];
+        if (k) { e.preventDefault(); go(k); }
+      };
+      document.addEventListener("keydown", deckKeys);
+      draw();
     }).catch(failed);
   }
 
@@ -375,11 +575,12 @@
       return SITES[h] || (/\.bandcamp\.com$/.test(h) ? "Bandcamp" : h);
     } catch (e) { return u; }
   }
+  function backHash() { return curHash() + (place.swipe ? "/swipe" : ""); }
   function backLink() {
     var x = place.area && place.sec ? sectionOf(place.area, place.sec) : null;
-    return x ? '<a class="back" href="#' + curHash() + '">‹ ' + esc(x.label) + "</a>" : '<a class="back" href="#">‹ Home</a>';
+    return x ? '<a class="back" href="#' + backHash() + '">‹ ' + esc(x.label) + "</a>" : '<a class="back" href="#">‹ Home</a>';
   }
-  function goBack() { location.hash = curHash(); }
+  function goBack() { location.hash = backHash(); }
 
   function person(id) {
     app.setAttribute("data-tab", "");
@@ -478,8 +679,8 @@
 
       function finished(msg, countIt) {
         if (countIt) addDone();
-        justDone = { hash: curHash(), id: deal.id, row: row };
-        toast(msg);
+        justDone = place.swipe ? null : { hash: curHash(), id: deal.id, row: row };
+        toast(msg, { ok: true });
         goBack();
       }
       function busy(el, p) {
@@ -618,22 +819,27 @@
     if (GMAIL_BACK[h]) {
       toast(GMAIL_BACK[h]);
       history.replaceState(null, "", location.pathname);
-      place = { area: "", sec: "" };
+      place = { area: "", sec: "", swipe: false };
       return api("me").then(function (me) { gm = me.gmail || gm; home(); }).catch(failed);
     }
     if (OLD[h]) { location.replace("#" + OLD[h]); return; }
-    if (!h) { place = { area: "", sec: "" }; return home(); }
+    var depth = depthOf(h);
+    navDir = depth > lastDepth ? "fwd" : depth < lastDepth ? "bk" : "";
+    lastDepth = depth;
+    if (!h) { place = { area: "", sec: "", swipe: false }; return home(); }
     if (h === "ask") return askTab();
-    var m = /^(artists|sponsors|events)(?:\/([a-z]+))?$/.exec(h);
+    var m = /^(artists|sponsors|events)(?:\/([a-z]+))?(?:\/(swipe))?$/.exec(h);
     if (m) {
       if (m[2] && !sectionOf(m[1], m[2])) { location.replace("#" + m[1]); return; }
-      place = { area: m[1], sec: m[2] || "" };
-      return place.sec ? section() : area();
+      if (m[3] && !SWIPEABLE[m[2]]) { location.replace("#" + m[1] + "/" + m[2]); return; }
+      place = { area: m[1], sec: m[2] || "", swipe: !!m[3] };
+      return place.swipe ? deck() : place.sec ? section() : area();
     }
     return person(h);
   }
 
-  window.addEventListener("hashchange", route);
+  // A swipe still inside its Undo time is saved before the next screen loads.
+  window.addEventListener("hashchange", function () { if (pending) flush().then(route); else route(); });
   api("me").then(function (me) {
     demo = me.demo;
     gm = me.gmail || gm;

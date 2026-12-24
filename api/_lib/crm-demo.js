@@ -117,6 +117,26 @@ store.push(
     description: "Suggestion: Pitched\nLast emailed: " + new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10) + "\nReplied: no\nWhy: Indie rock band with a fall tour through the Midwest.\nContact: Sam Booker, booking@example.com",
     lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
   },
+  {
+    id: "2010", name: "Placeholder Pines Trio", stageId: SUGGESTED, kind: "Artist", created: ago(4),
+    description: "Suggestion: Inbox\nSource: Email\nReceived: " + new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10) + "\nWhere: Rockford IL\nMessage: Bluegrass trio with a new EP, asking for a session date in February.\nSound: bluegrass\nContact: Casey Sample, pines@example.com\nLinks: https://www.instagram.com/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2011", name: "Demo Daylight", stageId: SUGGESTED, kind: "Artist", created: ago(5),
+    description: "Suggestion: Inbox\nSource: Form\nReceived: " + new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10) + "\nWhere: Iowa City IA\nMessage: Indie pop duo who saw a CDF session online and want to book one this spring.\nSound: indie pop\nContact: Morgan Test, hello@example.net\nLinks: https://www.instagram.com/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2012", name: "The Example Orchard", stageId: SUGGESTED, kind: "Artist", created: ago(6),
+    description: "Suggestion: Inbox\nSource: Form\nReceived: " + new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10) + "\nWhere: Milwaukee WI\nMessage: Six piece Americana band touring Illinois in April, asking about an interview too.\nSound: Americana\nContact: Taylor Example, orchard@example.org\nLinks: https://www.instagram.com/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
+  {
+    id: "2013", name: "Sample Kid", stageId: SUGGESTED, kind: "Artist", created: ago(8),
+    description: "Suggestion: Inbox\nSource: Email\nReceived: " + new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10) + "\nWhere: Dubuque IA\nMessage: Solo songwriter sent a demo and asked if CDF films acoustic sets.\nSound: acoustic folk\nContact: Sample Kid, kid@example.com\nLinks: https://www.instagram.com/example",
+    lastContacted: null, lastActivity: null, closeDate: null, contacts: [], companies: [], timeline: [],
+  },
 );
 
 const askList = [
