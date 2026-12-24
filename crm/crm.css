@@ -231,3 +231,56 @@ a.link{text-decoration:none}
 @keyframes fly{from{transform:translate(0,0) scale(.2)}to{transform:translate(var(--x),var(--y)) scale(1);opacity:0}}
 .fin .btn{margin-top:28px}
 @media (prefers-reduced-motion:reduce){.card,.dmeter i{transition:none!important}.card.back-in,.card.promote,.fin b,.burst{animation:none!important}.burst{display:none}}
+
+/* Glow look: near black surfaces with soft washes of the CDF colors.
+   Same blue, purple, pink, gold and red, just quieter. */
+:root{--surface:#131313;--edge:#262626}
+html{background:radial-gradient(90% 40% at 50% -8%,rgba(45,143,255,.10),rgba(45,143,255,0) 70%) no-repeat,#0A0A0A}
+body{background:none}
+
+/* home and swipe cards: one wash of color per side */
+.big,.card{color:#F5F5F5;border:1px solid var(--edge)}
+.big.artists,.card.artists{background:radial-gradient(120% 140% at 0% 0%,rgba(45,143,255,.45) 0%,rgba(45,143,255,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(155,92,255,.30) 0%,rgba(155,92,255,0) 60%),var(--surface)}
+.big.sponsors,.card.sponsors{background:radial-gradient(120% 140% at 0% 0%,rgba(214,166,72,.42) 0%,rgba(214,166,72,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(232,36,36,.22) 0%,rgba(232,36,36,0) 60%),var(--surface)}
+.big.events,.card.events{background:radial-gradient(120% 140% at 0% 0%,rgba(155,92,255,.45) 0%,rgba(155,92,255,0) 60%),radial-gradient(90% 120% at 100% 100%,rgba(255,61,174,.28) 0%,rgba(255,61,174,0) 60%),var(--surface)}
+.big .pop{background:#F5F5F5;color:#0A0A0A;box-shadow:0 0 18px rgba(255,255,255,.25)}
+.big-go{opacity:.5}
+.card .kind{background:rgba(255,255,255,.1)}
+.card .hint{border-color:#F5F5F5}
+.card .links a{border-color:rgba(255,255,255,.3);color:#F5F5F5}
+
+/* main button: CDF blue with a soft glow under it */
+.btn{background:linear-gradient(180deg,#2A7BEB,#1F66D6);box-shadow:0 8px 24px -6px rgba(31,111,224,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn.armed{background:linear-gradient(180deg,#EA3A3A,#C81E1E);box-shadow:0 8px 24px -6px rgba(232,36,36,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+.ghost,.toast button{background:var(--surface);border-color:var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.ghost:active{box-shadow:0 0 0 3px rgba(45,143,255,.25)}
+
+/* fields: a blue glow when you're typing */
+input,textarea{background:var(--surface);border-color:var(--edge);transition:border-color .15s,box-shadow .15s}
+input:focus,textarea:focus{outline:none;border-color:rgba(45,143,255,.6);box-shadow:0 0 0 3px rgba(45,143,255,.18)}
+
+/* counts and tags: tinted, not neon */
+.secs b.pop,.tabs b.new{background:rgba(255,61,174,.16);color:#FF8FCF;box-shadow:inset 0 0 0 1px rgba(255,61,174,.4)}
+.secs b.count,.tabs b{background:rgba(255,255,255,.07);color:#D0D0D0}
+.chip{background:rgba(255,255,255,.08)}
+.chip.working{background:rgba(155,92,255,.18);color:#C9AEFF}
+.chip.done{background:rgba(45,143,255,.18);color:#8EC3FF}
+
+/* panels: Ask Claude, swipe through, signature */
+.ask-link,.swipe{background:radial-gradient(120% 160% at 0% 0%,rgba(155,92,255,.16) 0%,rgba(155,92,255,0) 55%),var(--surface);border-color:var(--edge)}
+.swipe{background:radial-gradient(120% 160% at 0% 0%,rgba(45,143,255,.18) 0%,rgba(45,143,255,0) 55%),var(--surface)}
+.sig{background:var(--surface);border-color:var(--edge)}
+
+/* meters and checks glow a little */
+.meter i,.dmeter i{box-shadow:0 0 10px currentColor}
+.meter span:nth-child(1) i,.dmeter span:nth-child(1) i{color:#2D8FFF}
+.meter span:nth-child(2) i,.dmeter span:nth-child(2) i{color:#9B5CFF}
+.meter span:nth-child(3) i,.dmeter span:nth-child(3) i{color:#FF3DAE}
+.meter span:nth-child(4) i,.dmeter span:nth-child(4) i{color:#E82424}
+.meter span,.dmeter span{background:#181818}
+.done-check{filter:drop-shadow(0 0 14px rgba(45,143,255,.5))}
+
+/* toast: dark glass instead of a white block */
+.toast{background:rgba(24,24,24,.92);color:#F5F5F5;border:1px solid #2c2c2c;box-shadow:0 10px 30px -8px rgba(0,0,0,.6),0 0 24px -6px rgba(45,143,255,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.toast button{color:#F5F5F5}
+
