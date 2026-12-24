@@ -200,6 +200,18 @@ E = [  # (month, year, day, kind, tag, title, dek, link, linktext)
  ('March', '2026', 'Mar 5', 'cdf', 'Interview', 'Eli Parker on 90s grunge, Jeff Buckley and an honest mom', 'From a Baby Taylor at nine to Rockford&#8217;s best rooms.', 'eli-parker', 'Watch the interview'),
  ('February', '2026', 'Feb 16', 'cdf', 'Interview', 'Marques Morel on busking, boxcars and finding his sound', 'From a cabin on the Rock River to Bomb Shelter in Nashville.', 'marques-morel', 'Watch the interview'),
 ]
+# Entries added through the inbox (data/news.json), then everything newest first
+import json as _json, datetime as _dt
+_nf = os.path.join(BUILD, 'data', 'news.json')
+if os.path.exists(_nf):
+    for _n in _json.load(open(_nf)):
+        _d = _dt.date.fromisoformat(_n['date'][:10])
+        _e = lambda t: html.escape(t, quote=False).replace("'", '&#8217;')
+        E.append((_d.strftime('%B'), str(_d.year), f"{_d.strftime('%b')} {_d.day}", _n.get('kind', 'cdf'), _n.get('tag', 'Session'),
+                  _e(_n['title']), _e(_n.get('dek', '')), _n.get('link'), _e(_n.get('linktext', 'Watch the session'))))
+def _when(e):
+    return _dt.datetime.strptime(f"{e[2]} {e[1]}", '%b %d %Y')
+E = sorted(E, key=_when, reverse=True)
 months = OrderedDict()
 for e in E:
     key = (e[0], e[1]); months.setdefault(key, '')

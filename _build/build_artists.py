@@ -1,4 +1,4 @@
-import re, sys, glob, html
+import re, sys, glob, html, os
 from bs4 import BeautifulSoup, NavigableString
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from paths import BUILD, ROOT, SRC
@@ -136,6 +136,19 @@ VIDEO_FIX = {
     'sophie-coyote': {'add': [('wewNH5p2exw', 'Lullaby', 'Warehouse session')]},
     'rachel-neal': {'add': [('26iAyu3el_k', 'Seventeen', 'Unreleased, live at CDF Studio')]},
 }
+
+# Videos added through the inbox: sessions join "More from the session", an interview fills "The interview"
+_vf = os.path.join(BUILD, 'data', 'videos.json')
+if os.path.exists(_vf):
+    for _slug, _items in json.load(open(_vf)).items():
+        _fix = VIDEO_FIX.setdefault(_slug, {})
+        for _v in sorted(_items, key=lambda v: v.get('date', '')):
+            if _v.get('kind') == 'interview':
+                _fix.setdefault('iv', _v['id'])
+            else:
+                _have = {x[0] for x in _fix.get('add', []) + _fix.get('perfs', [])}
+                if _v['id'] not in _have:
+                    _fix.setdefault('add', []).append((_v['id'], _v['title'], _v.get('note') or 'Live performance, CDF Studio'))
 
 
 def build(slug):
