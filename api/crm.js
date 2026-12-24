@@ -5,6 +5,7 @@
 const core = require("./_lib/crm-core");
 const gmail = require("./_lib/crm-gmail");
 const signature = require("./_lib/crm-signature");
+const push = require("./_lib/crm-push");
 
 const MAX_BODY = 64 * 1024;
 
@@ -80,6 +81,36 @@ async function asksAbout(dealId) {
   return (await core.listAsks()).filter((a) => a.dealId === String(dealId)).slice(0, 5);
 }
 
+// Push alerts: sends one alert per batch of new answers to every phone that turned them on.
+// The first time it runs, answers already there count as sent, so nothing old arrives.
+function shortDealName(n) { return String(n || "").split(/\s+[—–-]\s+/)[0]; }
+async function pushNewAnswers() {
+  const { id, state } = await core.readPushState();
+  if (!state.devices.length) return { ok: true, devices: 0, sent: 0 };
+  const done = (await core.listAsks()).filter((a) => a.status === "done");
+  if (!Array.isArray(state.sent)) {
+    state.sent = done.map((a) => a.id);
+    await core.savePushState(id, state);
+    return { ok: true, devices: state.devices.length, sent: 0 };
+  }
+  const fresh = done.filter((a) => !state.sent.includes(a.id));
+  if (!fresh.length) return { ok: true, devices: state.devices.length, sent: 0 };
+  const byId = new Map((await core.listDeals()).map((d) => [d.id, d]));
+  const who = (a) => (a.dealId && byId.has(a.dealId) ? shortDealName(byId.get(a.dealId).name) : "your research question");
+  const one = fresh[0];
+  const message = fresh.length === 1
+    ? { title: "New answer about " + who(one), body: (one.answer || one.ask).slice(0, 160), url: one.dealId ? "/crm#" + one.dealId : "/crm#answers", count: 1, tag: "crm-answer-" + one.id }
+    : { title: fresh.length + " new answers", body: fresh.slice(0, 4).map(who).join(", "), url: "/crm#answers", count: fresh.length, tag: "crm-answers-" + one.id };
+  const results = await Promise.all(state.devices.map((d) => push.send(d.sub, message)));
+  const gone = new Set(state.devices.filter((d, i) => results[i] === 404 || results[i] === 410).map((d) => d.sub.endpoint));
+  const delivered = results.some((r) => r >= 200 && r < 300);
+  state.devices = state.devices.filter((d) => !gone.has(d.sub.endpoint));
+  // Mark them sent once a phone took the alert, or no phone is left to try again later.
+  if (delivered || !state.devices.length) state.sent = state.sent.concat(fresh.map((a) => a.id)).slice(-300);
+  await core.savePushState(id, state);
+  return { ok: true, devices: state.devices.length, sent: delivered ? fresh.length : 0 };
+}
+
 // Open and in play. Benched deals wait in the Bench list instead; a sponsor's renewal stays in play.
 function openDeal(d) {
   if (d.kind === "Sponsor") {
@@ -116,7 +147,14 @@ module.exports = async function handler(req, res) {
         demo: core.demoMode(),
         gmail: gmailState(req),
         signature: { ...signature.SIGNATURE, text: signature.signatureText() },
+        push: { configured: push.configured(), publicKey: push.publicKey() },
       });
+    }
+    // Called by the scheduled GitHub Action (crm-push.yml), which signs in with GitHub's own token.
+    if (op === "push-check" && req.method === "POST") {
+      if (!(await push.fromGithub(req))) return send(res, 401, { error: "Not allowed." });
+      if (!push.configured()) return send(res, 200, { ok: true, setUp: false });
+      return send(res, 200, await pushNewAnswers());
     }
     if (op === "login" && req.method === "POST") {
       const body = await readBody(req);
@@ -199,6 +237,33 @@ module.exports = async function handler(req, res) {
     core.clearDealCache(); // any change shows on the next screen
     if (op === "gmail-disconnect") return send(res, 200, { ok: true }, { "Set-Cookie": gmail.disconnectCookie() });
     const body = await readBody(req);
+    if (op === "push-subscribe" || op === "push-unsubscribe" || op === "push-test") {
+      if (!push.configured()) throw core.httpError(409, "Alerts aren't set up yet.");
+      const sub = body.subscription;
+      if (!push.okSubscription(sub)) throw core.httpError(400, "That device can't take alerts.");
+      const { id, state } = await core.readPushState();
+      const known = state.devices.some((d) => d.sub.endpoint === sub.endpoint);
+      if (op === "push-test") {
+        if (!known) throw core.httpError(404, "Turn on alerts on this device first.");
+        const status = await push.send(sub, { title: "Alerts are on", body: "You'll get one like this when an answer is ready.", url: "/crm#answers", count: 0, tag: "crm-test" });
+        if (status === 404 || status === 410) {
+          state.devices = state.devices.filter((d) => d.sub.endpoint !== sub.endpoint);
+          await core.savePushState(id, state);
+          throw core.httpError(410, "This device turned alerts off. Turn them on again.");
+        }
+        if (!(status >= 200 && status < 300)) throw core.httpError(502, "The test alert didn't go through. Try again in a minute.");
+        return send(res, 200, { ok: true });
+      }
+      state.devices = state.devices.filter((d) => d.sub.endpoint !== sub.endpoint);
+      if (op === "push-subscribe") {
+        state.devices.push({ sub: { endpoint: String(sub.endpoint), keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) } }, label: text(body.label, 40) || "Device", added: new Date().toISOString() });
+        state.devices = state.devices.slice(-6);
+        // Answers already there are not news: only ones after this point get an alert.
+        if (!Array.isArray(state.sent)) state.sent = (await core.listAsks()).filter((a) => a.status === "done").map((a) => a.id);
+      }
+      await core.savePushState(id, state);
+      return send(res, 200, { ok: true, devices: state.devices.length });
+    }
     if (op === "ask") {
       const ask = String(body.text == null ? "" : body.text).trim().slice(0, 1500);
       if (body.dealId) {

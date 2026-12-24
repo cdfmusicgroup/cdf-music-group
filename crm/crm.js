@@ -116,11 +116,88 @@
   }
   // The number on the Home Screen icon (iPhone 16.4 and later, once notifications are allowed).
   function iconBadge() {
+    var n = unread().length;
     try {
-      var n = unread().length, p = null;
+      var p = null;
       if (navigator.setAppBadge) p = n ? navigator.setAppBadge(n) : navigator.clearAppBadge();
       if (p && p.catch) p.catch(function () {});
     } catch (e) {}
+    // Keep the alert worker's count in step, so the next alert adds to the right number.
+    if (swReg && swReg.active) swReg.active.postMessage({ type: "badge", count: n });
+  }
+
+  // Push alerts: the phone gets an alert when an answer lands, even with the app closed.
+  // On iPhone this needs the CRM added to the Home Screen and opened from there.
+  var pushCfg = {}, swReg = null, pushSub = null;
+  var IS_STANDALONE = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  function pushSupported() { return "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined"; }
+  function keyBytes(s) {
+    var b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    var out = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
+  function deviceLabel() {
+    var u = navigator.userAgent;
+    return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Device";
+  }
+  function startPush() {
+    if (!pushCfg.configured || !pushSupported()) return Promise.resolve();
+    return navigator.serviceWorker.register("/crm-sw.js", { scope: "/crm" }).then(function (reg) {
+      swReg = reg;
+      return reg.pushManager.getSubscription();
+    }).then(function (sub) {
+      pushSub = sub;
+      // The phone can swap its subscription quietly; tell the server the current one.
+      if (sub && Notification.permission === "granted") api("push-subscribe", { body: { subscription: sub.toJSON(), label: deviceLabel() } }).catch(function () {});
+      iconBadge();
+    }).catch(function () {});
+  }
+  function turnOnAlerts() {
+    return Notification.requestPermission().then(function (r) {
+      if (r !== "granted") throw new Error("Alerts stay off. You can allow them later in Settings.");
+      return (swReg ? Promise.resolve(swReg) : navigator.serviceWorker.register("/crm-sw.js", { scope: "/crm" })).then(function (reg) {
+        swReg = reg;
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushCfg.publicKey) });
+      });
+    }).then(function (sub) {
+      pushSub = sub;
+      return api("push-subscribe", { body: { subscription: sub.toJSON(), label: deviceLabel() } });
+    }).then(function () { iconBadge(); });
+  }
+  function alertsHtml() {
+    if (pushCfg.configured && pushSupported() && !pushSub && Notification.permission !== "denied") {
+      return '<button class="ghost alerts-on" id="alertson" type="button"><span class="pulse" aria-hidden="true"></span>Turn on alerts for new answers</button>';
+    }
+    if (pushCfg.configured && !IS_STANDALONE && /iPhone|iPad/.test(navigator.userAgent)) {
+      return '<p class="from alerts-note">For alerts on this iPhone, tap Share, then Add to Home Screen, and open the CRM from that icon.</p>';
+    }
+    if (!pushCfg.configured && canAskForIconBadge()) return '<button class="link" id="iconb" type="button">Show new answers on the app icon</button>';
+    return "";
+  }
+  // Home was drawn before the alert check finished: refresh just its alerts button.
+  function drawAlerts() {
+    var old = app.querySelector("#alertson, #iconb, .alerts-note");
+    var html = alertsHtml();
+    if (old) { old.outerHTML = html || ""; wireAlerts(); }
+  }
+  function wireAlerts() {
+    var on = document.getElementById("alertson");
+    if (on) on.onclick = function () {
+      on.disabled = true;
+      turnOnAlerts().then(function () {
+        on.remove();
+        toast("Alerts are on for this " + deviceLabel(), { ok: true });
+      }).catch(function (e) { on.disabled = false; if (e.message !== "signed out") toast(e.message); });
+    };
+    var iconb = document.getElementById("iconb");
+    if (iconb) iconb.onclick = function () {
+      Notification.requestPermission().then(function (r) {
+        iconb.remove();
+        iconBadge();
+        toast(r === "granted" ? "The app icon will show new answers" : "Okay, no icon badge", { ok: r === "granted" });
+      }).catch(function () { iconb.remove(); });
+    };
   }
   function canAskForIconBadge() {
     var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
@@ -386,18 +463,10 @@
         meter(done, left) + sampleNote() + '<div id="news">' + newsHtml() + "</div>" +
         '<nav class="bigs" aria-label="Sides">' + big("artists") + big("sponsors") + big("events") + "</nav>" +
         '<a class="ask-link" href="#ask"><span>Ask Claude</span><span class="why">Research a venue, a tour or a brand</span><b class="pop" id="askn" hidden></b></a>' +
-        '<a class="link" href="#answers">All answers</a>' +
-        (canAskForIconBadge() ? '<button class="link" id="iconb" type="button">Show new answers on the app icon</button>' : ""));
+        '<a class="link" href="#answers">All answers</a>' + alertsHtml());
       fillMeter();
       drawNews();
-      var iconb = document.getElementById("iconb");
-      if (iconb) iconb.onclick = function () {
-        Notification.requestPermission().then(function (r) {
-          iconb.remove();
-          iconBadge();
-          toast(r === "granted" ? "The app icon will show new answers" : "Okay, no icon badge", { ok: r === "granted" });
-        }).catch(function () { iconb.remove(); });
-      };
+      wireAlerts();
     }).catch(failed);
   }
 
@@ -418,6 +487,28 @@
       show('<a class="back" href="#">‹ Home</a><h1>Answers</h1><p class="sub">' + (n ? (n === 1 ? "1 new" : n + " new") + " · tap one to open it" : "Answers to your questions land here") + "</p>" +
         (rows.length ? '<ul class="list answers">' + rows.join("") + "</ul>" : clear("Nothing answered yet", "New answers come in a few times a day.", false)));
       markSeen(list.map(function (a) { return a.id; }));
+      var foot = document.createElement("div");
+      foot.className = "alerts";
+      if (pushSub) {
+        foot.innerHTML = '<p class="from">Alerts are on for this ' + esc(deviceLabel()) + '.</p><div class="pick"><button class="ghost" id="ptest" type="button">Send a test alert</button><button class="ghost" id="poff" type="button">Turn alerts off</button></div>';
+      } else {
+        foot.innerHTML = alertsHtml();
+      }
+      app.appendChild(foot);
+      wireAlerts();
+      var pt = document.getElementById("ptest"), po = document.getElementById("poff");
+      if (pt) pt.onclick = function () {
+        pt.disabled = true;
+        api("push-test", { body: { subscription: pushSub.toJSON() } }).then(function () { pt.disabled = false; toast("Test alert sent", { ok: true }); })
+          .catch(function (e) { pt.disabled = false; if (e.message !== "signed out") toast(e.message); });
+      };
+      if (po) po.onclick = function () {
+        po.disabled = true;
+        var sub = pushSub;
+        api("push-unsubscribe", { body: { subscription: sub.toJSON() } }).then(function () { return sub.unsubscribe(); }).then(function () {
+          pushSub = null; toast("Alerts are off on this device", { ok: true }); answersScreen();
+        }).catch(function (e) { po.disabled = false; if (e.message !== "signed out") toast(e.message); });
+      };
     }).catch(failed);
   }
 
@@ -958,8 +1049,10 @@
     demo = me.demo;
     gm = me.gmail || gm;
     sig = me.signature || null;
+    pushCfg = me.push || {};
     if (!me.configured) return signIn(true);
     if (!me.signedIn) return signIn(false);
+    startPush().then(function () { if (!location.hash.replace("#", "")) drawAlerts(); });
     route();
   }).catch(failed);
 })();
