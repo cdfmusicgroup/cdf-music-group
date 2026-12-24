@@ -284,3 +284,23 @@ input:focus,textarea:focus{outline:none;border-color:rgba(45,143,255,.6);box-sha
 .toast{background:rgba(24,24,24,.92);color:#F5F5F5;border:1px solid #2c2c2c;box-shadow:0 10px 30px -8px rgba(0,0,0,.6),0 0 24px -6px rgba(45,143,255,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .toast button{color:#F5F5F5}
 
+
+/* new answers: a pink glow badge that says something is waiting */
+.news{position:relative;display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border:1px solid rgba(255,61,174,.35);border-radius:14px;text-decoration:none;background:radial-gradient(120% 160% at 0% 0%,rgba(255,61,174,.22) 0%,rgba(255,61,174,0) 60%),var(--surface);animation:enter .3s ease-out both}
+.news > span:nth-child(2){flex:1;min-width:0}
+.news b{display:block;font-weight:500}
+.news .why{margin:0}
+.news .big-go{position:static;font-size:28px}
+.news.slim{display:inline-flex;margin:12px 0 0;padding:8px 14px}
+.news:active{transform:scale(.97)}
+.pulse{position:relative;flex:none;width:10px;height:10px;border-radius:5px;background:#FF3DAE;box-shadow:0 0 12px rgba(255,61,174,.8)}
+.pulse::after{content:"";position:absolute;inset:-4px;border-radius:9px;border:2px solid rgba(255,61,174,.6);animation:ring 1.6s ease-out infinite}
+@keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(1.6);opacity:0}}
+.newdot{display:inline-block;width:8px;height:8px;margin-left:8px;vertical-align:middle;border-radius:4px;background:#FF3DAE;box-shadow:0 0 10px rgba(255,61,174,.8)}
+.chip.new{background:rgba(255,61,174,.18);color:#FF8FCF}
+.ask-link{position:relative}
+.ask-link .pop{position:absolute;top:50%;right:16px;transform:translateY(-50%);min-width:24px;height:24px;padding:0 7px;border-radius:12px;font-size:13px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,61,174,.18);color:#FF8FCF;box-shadow:inset 0 0 0 1px rgba(255,61,174,.4)}
+.ask-link .pop[hidden]{display:none}
+.answers .ans{display:block;margin-top:4px;color:var(--ink);font-size:15px}
+.answers li.fresh a{background:linear-gradient(90deg,rgba(255,61,174,.08),rgba(255,61,174,0) 60%)}
+@media (prefers-reduced-motion:reduce){.pulse::after,.news{animation:none!important}}

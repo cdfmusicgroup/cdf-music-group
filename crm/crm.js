@@ -85,11 +85,67 @@
   function dayKey() { return "cdf-crm-done-" + new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }); }
   function doneToday() { try { return Number(localStorage.getItem(dayKey())) || 0; } catch (e) { return 0; } }
   function addDone() { try { localStorage.setItem(dayKey(), String(doneToday() + 1)); } catch (e) {} }
+
+  // Answers to Ask questions. Which ones he has seen is kept on this device, so a new
+  // answer shows a badge on Home, a dot on the person's row and a count on the app icon.
+  var SEEN = "cdf-crm-seen-answers";
+  var answers = [], answersAt = 0;
+  function seenList() { try { var v = localStorage.getItem(SEEN); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function saveSeen(list) { try { localStorage.setItem(SEEN, JSON.stringify(list.slice(-300))); } catch (e) {} }
+  function unread() { var s = seenList() || []; return answers.filter(function (a) { return s.indexOf(a.id) < 0; }); }
+  function unreadFor(dealId) { return unread().filter(function (a) { return a.dealId === String(dealId); }).length; }
+  function refreshAnswers() {
+    return api("answers").then(function (r) {
+      answers = r.answers || [];
+      answersAt = Date.now();
+      // First time on this device: anything answered over two days ago counts as seen.
+      if (seenList() === null) {
+        var cut = Date.now() - 2 * 864e5;
+        saveSeen(answers.filter(function (a) { return a.at && Date.parse(a.at) < cut; }).map(function (a) { return a.id; }));
+      }
+      iconBadge();
+      return answers;
+    }).catch(function (e) { if (e && e.message === "signed out") throw e; return answers; });
+  }
+  function markSeen(ids) {
+    if (!ids.length) return;
+    var s = seenList() || [];
+    ids.forEach(function (id) { if (s.indexOf(id) < 0) s.push(id); });
+    saveSeen(s);
+    iconBadge();
+  }
+  // The number on the Home Screen icon (iPhone 16.4 and later, once notifications are allowed).
+  function iconBadge() {
+    try {
+      var n = unread().length, p = null;
+      if (navigator.setAppBadge) p = n ? navigator.setAppBadge(n) : navigator.clearAppBadge();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function canAskForIconBadge() {
+    var standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    return standalone && "setAppBadge" in navigator && typeof Notification !== "undefined" && Notification.permission === "default";
+  }
+  var NEW_DOT = '<i class="newdot" aria-label="New answer"></i>';
+  function newsHtml() {
+    var n = unread().length;
+    if (!n) return "";
+    var first = unread()[0];
+    var who = first.name ? shortName(first.name) : "your research question";
+    return '<a class="news" href="#answers"><span class="pulse" aria-hidden="true"></span><span><b>' + (n === 1 ? "1 new answer" : n + " new answers") +
+      '</b><span class="why">' + esc(n === 1 ? "About " + who : "Newest is about " + who) + '</span></span><span class="big-go" aria-hidden="true">›</span></a>';
+  }
+  function drawNews() {
+    var el = document.getElementById("news");
+    if (el) el.innerHTML = newsHtml();
+    var ab = document.getElementById("askn");
+    if (ab) { var g = unread().filter(function (a) { return !a.dealId; }).length; ab.textContent = g || ""; ab.hidden = !g; }
+  }
   // Which way the next screen slides in: deeper screens from the right, back from the left.
   var navDir = "", lastDepth = 0;
   function depthOf(h) {
     if (!h) return 0;
-    if (h === "ask") return 1;
+    if (h === "ask" || h === "answers") return 1;
     var m = /^(artists|sponsors|events)(\/[a-z]+)?(\/swipe)?$/.exec(h);
     return m ? 1 + (m[2] ? 1 : 0) + (m[3] ? 1 : 0) : 3;
   }
@@ -192,11 +248,11 @@
   // Lists
   function openRow(d) {
     var it = reasons[d.id];
-    return '<li data-id="' + esc(d.id) + '"><a href="#' + encodeURIComponent(d.id) + '"><span class="name">' + esc(shortName(d.name)) +
+    return '<li data-id="' + esc(d.id) + '"><a href="#' + encodeURIComponent(d.id) + '"><span class="name">' + esc(shortName(d.name)) + (unreadFor(d.id) ? NEW_DOT : "") +
       '</span><span class="why">' + esc(d.stageName + (it ? " · " + it.reason : "")) + "</span></a></li>";
   }
   function dealRow(it) {
-    return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) +
+    return '<li data-id="' + esc(it.deal.id) + '"><a href="#' + encodeURIComponent(it.deal.id) + '"><span class="name">' + esc(shortName(it.deal.name)) + (unreadFor(it.deal.id) ? NEW_DOT : "") +
       '</span><span class="why">' + esc(it.reason) + "</span></a></li>";
   }
   // Instagram and Spotify for an artist, so streams are one tap away. With no Spotify
@@ -231,7 +287,7 @@
     var sec = place.sec;
     var line = lineFor(s);
     var q = quick(s, false);
-    return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) +
+    return '<li data-id="' + esc(s.id) + '" class="' + (q.length ? "has-quick" : "") + '"><a href="#' + encodeURIComponent(s.id) + '"><span class="name">' + esc(shortName(s.name)) + (unreadFor(s.id) ? NEW_DOT : "") +
       '</span><span class="why clamp' + (sec === "pitched" && s.replied ? " hot" : "") + '">' + esc(line) + "</span></a>" + (q.length ? '<p class="links quick">' + q.map(chip).join("") + "</p>" : "") + "</li>";
   }
   var DONE_CHECK = '<svg class="done-check" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30"></circle><path d="M20 33 L28 41 L45 24"></path></svg>';
@@ -262,13 +318,13 @@
   // Ask Claude: research requests saved in HubSpot and answered by the research run.
   var STATUS = { queued: "Queued", working: "Researching", done: "Done" };
   function askRow(a) {
-    return '<li class="ask" data-id="' + esc(a.id) + '"><p class="q">' + esc(a.ask) + '</p><p class="why"><span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
+    return '<li class="ask' + (a.fresh ? " fresh" : "") + '" data-id="' + esc(a.id) + '"><p class="q">' + esc(a.ask) + '</p><p class="why">' + (a.fresh ? '<span class="chip new">New</span>' : "") + '<span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
       (a.answer ? " " + esc(a.answer) : a.status === "queued" ? " Waiting for the next research run." : "") + "</p>" +
       (a.leads.length ? '<p class="leads">' + a.leads.map(function (l) { return '<a href="#' + encodeURIComponent(l.id) + '">' + esc(shortName(l.name)) + "</a>"; }).join("") + "</p>" : "") + "</li>";
   }
   // A question about one person, asked from their screen.
   function talkRow(a, n) {
-    return '<li class="ask"><p class="q">' + esc(a.ask) + '</p><p class="why"><span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
+    return '<li class="ask' + (a.fresh ? " fresh" : "") + '"><p class="q">' + esc(a.ask) + '</p><p class="why">' + (a.fresh ? '<span class="chip new">New</span>' : "") + '<span class="chip ' + esc(a.status) + '">' + STATUS[a.status] + "</span>" +
       (a.answer ? " " + esc(a.answer) : a.status === "queued" ? " I'll answer here on the next run." : "") + "</p>" +
       (a.rewrite ? '<button class="ghost use" type="button" data-n="' + n + '">Use this draft</button>' : "") + "</li>";
   }
@@ -295,9 +351,17 @@
     }
     api("asks").then(function (out) { drawAsks(out.asks); }).catch(failed);
   }
+  // Marks answers on screen as seen, keeping a "New" chip on them for this visit.
+  function freshen(list) {
+    var s = seenList() || [];
+    list.forEach(function (a) { a.fresh = a.status === "done" && s.indexOf(a.id) < 0; });
+    markSeen(list.filter(function (a) { return a.fresh; }).map(function (a) { return a.id; }));
+    return list;
+  }
   function drawAsks(asks, fresh) {
     var ul = document.getElementById("asks");
     if (!ul) return;
+    freshen(asks);
     ul.innerHTML = asks.length ? asks.map(askRow).join("") : '<li class="why">Nothing asked yet.</li>';
     if (fresh && ul.firstChild && ul.firstChild.classList) ul.firstChild.classList.add("enter");
   }
@@ -306,7 +370,8 @@
   function home() {
     if (app.getAttribute("data-tab") !== "home") show('<h1 class="hello">CDF CRM</h1><p class="sub">Loading…</p>');
     app.setAttribute("data-tab", "home");
-    load().then(function (data) {
+    Promise.all([load(), refreshAnswers()]).then(function (all) {
+      var data = all[0];
       var left = data.items.length, done = doneToday();
       function big(area) {
         var today = pick(data, area, "today").length;
@@ -318,10 +383,41 @@
       }
       show('<h1 class="hello">CDF CRM</h1>' +
         '<p class="sub">' + (left ? (left === 1 ? "1 to contact today" : left + " to contact today") + (done ? " · " + done + " done" : "") : done ? done + " done today" : "Nobody to contact today") + "</p>" +
-        meter(done, left) + sampleNote() +
+        meter(done, left) + sampleNote() + '<div id="news">' + newsHtml() + "</div>" +
         '<nav class="bigs" aria-label="Sides">' + big("artists") + big("sponsors") + big("events") + "</nav>" +
-        '<a class="ask-link" href="#ask"><span>Ask Claude</span><span class="why">Research a venue, a tour or a brand</span></a>');
+        '<a class="ask-link" href="#ask"><span>Ask Claude</span><span class="why">Research a venue, a tour or a brand</span><b class="pop" id="askn" hidden></b></a>' +
+        '<a class="link" href="#answers">All answers</a>' +
+        (canAskForIconBadge() ? '<button class="link" id="iconb" type="button">Show new answers on the app icon</button>' : ""));
       fillMeter();
+      drawNews();
+      var iconb = document.getElementById("iconb");
+      if (iconb) iconb.onclick = function () {
+        Notification.requestPermission().then(function (r) {
+          iconb.remove();
+          iconBadge();
+          toast(r === "granted" ? "The app icon will show new answers" : "Okay, no icon badge", { ok: r === "granted" });
+        }).catch(function () { iconb.remove(); });
+      };
+    }).catch(failed);
+  }
+
+  // Every answered question, newest first, new ones marked.
+  function answersScreen() {
+    if (app.getAttribute("data-tab") !== "answers") show('<a class="back" href="#">‹ Home</a><h1>Answers</h1><p class="sub">Loading…</p>');
+    app.setAttribute("data-tab", "answers");
+    refreshAnswers().then(function (list) {
+      var s = seenList() || [];
+      var rows = list.map(function (a) {
+        var fresh = s.indexOf(a.id) < 0;
+        var href = a.dealId ? "#" + encodeURIComponent(a.dealId) : "#ask";
+        var extra = a.rewrite ? " · New draft ready" : a.leads ? " · " + a.leads + (a.leads === 1 ? " new lead" : " new leads") : "";
+        return '<li class="' + (fresh ? "fresh" : "") + '"><a href="' + href + '"><span class="name">' + esc(a.name ? shortName(a.name) : "Research") + (fresh ? NEW_DOT : "") +
+          '</span><span class="why">' + esc(a.ask) + '</span><span class="ans clamp">' + esc((a.answer || "Answered") + extra) + "</span></a></li>";
+      });
+      var n = list.filter(function (a) { return s.indexOf(a.id) < 0; }).length;
+      show('<a class="back" href="#">‹ Home</a><h1>Answers</h1><p class="sub">' + (n ? (n === 1 ? "1 new" : n + " new") + " · tap one to open it" : "Answers to your questions land here") + "</p>" +
+        (rows.length ? '<ul class="list answers">' + rows.join("") + "</ul>" : clear("Nothing answered yet", "New answers come in a few times a day.", false)));
+      markSeen(list.map(function (a) { return a.id; }));
     }).catch(failed);
   }
 
@@ -356,7 +452,8 @@
     var head = '<a class="back" href="#' + place.area + '">‹ ' + esc(a.label) + "</a><h1>" + esc(x.label) + "</h1>";
     if (app.getAttribute("data-tab") !== curHash()) show(head + '<p class="sub">Loading…</p>');
     app.setAttribute("data-tab", curHash());
-    load(place.sec === "open").then(function (data) {
+    Promise.all([load(place.sec === "open"), answersAt ? null : refreshAnswers()]).then(function (all) {
+      var data = all[0];
       var found = pick(data, place.area, place.sec);
       var gone = justDone && justDone.hash === curHash() ? justDone : null;
       justDone = null;
@@ -582,6 +679,10 @@
   }
   function goBack() { location.hash = backHash(); }
 
+  function talk0(d) {
+    var s = seenList() || [];
+    return (d.asks || []).filter(function (a) { return a.status === "done" && s.indexOf(a.id) < 0; });
+  }
   function person(id) {
     app.setAttribute("data-tab", "");
     show(backLink() + '<p class="sub">Loading…</p>');
@@ -597,7 +698,9 @@
         ? Object.assign({ id: deal.id, name: deal.name, kind: deal.kind }, s)
         : { id: deal.id, deal: deal, reason: item ? item.reason : "" };
 
+      var newHere = talk0(d).length;
       var top = backLink() + "<h1>" + esc(shortName(deal.name)) + "</h1>" +
+        (newHere ? '<a class="news slim" href="#" id="tonew"><span class="pulse" aria-hidden="true"></span><span><b>' + (newHere === 1 ? "New answer below" : newHere + " new answers below") + "</b></span></a>" : "") +
         // Until this device is connected, the first thing on every person screen is the way to connect.
         (gm.configured && !gm.connected
           ? '<a class="btn connect" href="/api/crm?op=gmail-connect">Connect Gmail as ' + SEND_AS + "</a>" +
@@ -739,7 +842,7 @@
         setTimeout(function () { go.textContent = "I sent it"; go.removeAttribute("href"); go.removeAttribute("target"); }, 300);
       };
       // Ask me about this person: the question goes with what's on screen, the answer shows here.
-      var talk = d.asks || [];
+      var talk = freshen(d.asks || []);
       function drawTalk(fresh) {
         var ul = document.getElementById("talk");
         ul.innerHTML = talk.map(talkRow).join("");
@@ -757,6 +860,8 @@
         });
       }
       drawTalk(false);
+      var tonew = document.getElementById("tonew");
+      if (tonew) tonew.onclick = function (ev) { ev.preventDefault(); var f = document.querySelector("#talk .fresh"); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); };
       var talkf = document.getElementById("talkf");
       talkf.onsubmit = function (ev) {
         ev.preventDefault();
@@ -828,6 +933,7 @@
     lastDepth = depth;
     if (!h) { place = { area: "", sec: "", swipe: false }; return home(); }
     if (h === "ask") return askTab();
+    if (h === "answers") return answersScreen();
     var m = /^(artists|sponsors|events)(?:\/([a-z]+))?(?:\/(swipe))?$/.exec(h);
     if (m) {
       if (m[2] && !sectionOf(m[1], m[2])) { location.replace("#" + m[1]); return; }
@@ -837,6 +943,14 @@
     }
     return person(h);
   }
+
+  // Check for new answers when the app comes back to the front, and every few minutes while open.
+  function recheck() {
+    if (document.hidden || !answersAt || Date.now() - answersAt < 60000) return;
+    refreshAnswers().then(function () { drawNews(); }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", recheck);
+  setInterval(recheck, 5 * 60000);
 
   // A swipe still inside its Undo time is saved before the next screen loads.
   window.addEventListener("hashchange", function () { if (pending) flush().then(route); else route(); });

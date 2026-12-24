@@ -140,6 +140,20 @@ module.exports = async function handler(req, res) {
         return res.end();
       }
       if (op === "asks") return send(res, 200, { asks: await asksWithLeads() });
+      // Answered questions, both kinds, newest first, so the app can show which are new.
+      if (op === "answers") {
+        const [asks, deals] = await Promise.all([core.listAsks(), core.listDeals()]);
+        const byId = new Map(deals.map((d) => [d.id, d]));
+        const answers = asks
+          .filter((a) => a.status === "done")
+          .slice(0, 30)
+          .map((a) => ({
+            id: a.id, ask: a.ask, answer: a.answer, at: a.at, dealId: a.dealId,
+            name: a.dealId && byId.has(a.dealId) ? byId.get(a.dealId).name : null,
+            leads: a.leads.length, rewrite: Boolean(a.rewrite),
+          }));
+        return send(res, 200, { answers, waiting: asks.filter((a) => a.status !== "done").length });
+      }
       // Everything a list screen needs in one request, from one read of the deals.
       if (op === "screen") {
         const deals = await workingDeals();
