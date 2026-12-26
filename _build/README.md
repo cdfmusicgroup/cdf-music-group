@@ -57,4 +57,4 @@ Artists send releases, tour dates and press to news@cdfmusicgroup.com. The Monda
  "linktext": "Listen now", "artist": "river-shook"}
 ```
 
-`artist` is the CDF page slug; when that artist has a photo, the entry shows it. An outside `link` opens in a new tab. The News page shows an Artists filter as soon as one artist entry exists.
+`artist` is the CDF page slug; when that artist has a photo, the entry shows it. Optional `link2` and `linktext2` add a second link beside the first (for example the artist's CDF page when `link` goes to tickets). An outside `link` opens in a new tab. The News page shows an Artists filter as soon as one artist entry exists.
