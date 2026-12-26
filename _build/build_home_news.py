@@ -143,7 +143,7 @@ _s1 = main.index('</section>', main.index('<div class="strip">', _s0)) + len('</
 _after = main[_s1:]
 assert _after.lstrip().startswith('</div>')
 _after = _after.lstrip()[len('</div>'):]
-main = main[:_s0] + '</div>\n<section class="sec dark" aria-labelledby="sessions-title"><div class="wrap">' + main[_s0 + len('<section class="sec" aria-labelledby="sessions-title">'):_s1 - len('</section>')] + '</div></section>\n' + _after
+main = main[:_s0] + '</div>\n<section class="sec tone" aria-labelledby="sessions-title"><div class="wrap">' + main[_s0 + len('<section class="sec" aria-labelledby="sessions-title">'):_s1 - len('</section>')] + '</div></section>\n' + _after
 _l0 = main.index('<section class="sec" aria-labelledby="listen-title">')
 _l1 = main.index('</section>', _l0) + len('</section>')
 _tail = main[_l1:]
@@ -151,7 +151,7 @@ if _tail.lstrip().startswith('<footer>'):  # the template's own footer; the shar
     _tail = _tail[_tail.index('</footer>') + len('</footer>'):]
 assert _tail.lstrip().startswith('</div>')
 _tail = _tail.lstrip()[len('</div>'):]
-main = main[:_l0] + '</div>\n<section class="sec dark" aria-labelledby="listen-title"><div class="wrap">' + main[_l0 + len('<section class="sec" aria-labelledby="listen-title">'):_l1 - len('</section>')] + '</div></section>\n' + _tail
+main = main[:_l0] + '</div>\n<section class="sec tone" aria-labelledby="listen-title"><div class="wrap">' + main[_l0 + len('<section class="sec" aria-labelledby="listen-title">'):_l1 - len('</section>')] + '</div></section>\n' + _tail
 home_css += """
 /* Latest: a section title, pictures on the side stories, labels above headlines */
 .front-head{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:12px;margin-bottom:-8px}
@@ -177,31 +177,23 @@ home_css += """
 @media (min-width:1101px){.lead{grid-column:1 / span 5}.side{grid-column:6 / span 4}.rail{grid-column:10 / span 3}}
 .front{border-bottom:0}
 .sec{border-bottom:0}
-/* Studio Black bands */
-.sec.dark{background:var(--ink);color:var(--paper);border-bottom:0;padding:56px 0}
-.dark .hd,.dark a{color:var(--paper)}
-.dark .dek,.dark .ep-sub,.dark .ep-date{color:#B5AFA6}
-.dark .strip{border-top-color:rgba(243,240,234,.5)}
-.dark .strip-btn{border-color:var(--paper);color:var(--paper)}
-.dark .strip-btn:hover{background:var(--paper);color:var(--ink)}
-.dark .strip-btn:disabled{color:#6E6862;border-color:#3A3631;background:transparent}
-.dark .strip-all .pic{background:var(--paper);color:var(--ink)}
-.dark .strip-all span{color:var(--ink)}
-.dark .sessions .pic,.dark .strip-track .pic{background:#1A1A1A}
-.dark .eps{border-top-color:rgba(243,240,234,.5)}
-.dark .ep{border-bottom-color:rgba(243,240,234,.16)}
-.dark .partners{background:#1A1A1A}
-.dark .partners .hd,.dark .partners a{color:var(--paper)}
-.dark .sessions a:hover .hd,.dark .strip-track a:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
+.gear-card .kicker{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.gear-card .kicker::before{content:"";width:14px;height:3px;background:var(--blue);flex:none}
+/* Warm stone bands give the page rhythm without going black */
+.sec.tone{background:var(--paper-2);border-bottom:0;padding:56px 0}
+.tone .partners{background:var(--paper)}
+.tone .sessions a:hover .hd,.tone .strip-track a:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
 .sessions img,.strip-track img{transition:transform .5s var(--ease-smooth-out)}
 .sessions a:hover img,.strip-track a:hover img{transform:scale(1.04)}
-.dark :focus-visible{outline-color:var(--blue)}
-/* Apply band on warm paper between the two dark bands */
-.apply{background:var(--paper-2);color:var(--ink)}
+/* Apply: a framed box on paper, not a filled band */
+.apply{background:var(--paper);color:var(--ink)}
+.apply .wrap{display:block;padding-top:56px;padding-bottom:56px}
+.apply-box{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:24px;align-items:end;border:2px solid var(--ink);padding:48px 44px}
 .apply .hd{color:var(--ink)}
 .apply-body p{color:var(--ink-2)}
 .apply .btn{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .apply .btn:hover{background:#2A2622}
+@media (max-width:900px){.apply .wrap{padding-top:40px;padding-bottom:40px}.apply-box{padding:32px 22px}}
 @media (prefers-reduced-motion:reduce){.side-pic img,.lead-pic img,.sessions img,.strip-track img{transition:none}.lead:hover .lead-pic img,.side-item:hover .side-pic img,.sessions a:hover img,.strip-track a:hover img{transform:none}}
 """
 # root relative links and images so the page works at any path
