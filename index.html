@@ -376,6 +376,57 @@ button:disabled{opacity:.4;cursor:not-allowed}
   .strip-track .hd{font-size:20px}
 }
 
+/* Latest: a section title, pictures on the side stories, labels above headlines */
+.front-head{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:12px;margin-bottom:-8px}
+.front-head .hd{font-size:38px;margin:0}
+.front-head .lk{font-weight:600}
+.front .kicker{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;font-weight:600;color:var(--ink)}
+.front .kicker::before{content:"";width:14px;height:3px;background:var(--blue);flex:none}
+.lead .kicker{margin-top:18px}
+.lead .hd{margin-top:0}
+.side-item{display:grid !important;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:start}
+.side-pic{aspect-ratio:4 / 5;overflow:hidden;background:var(--studio)}
+.side-pic img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s var(--ease-smooth-out)}
+.side .hd{font-size:26px}
+.side .dek{font-size:15px;margin-top:6px}
+.lead-pic img{transition:transform .6s var(--ease-smooth-out)}
+.lead:hover .lead-pic img,.side-item:hover .side-pic img{transform:scale(1.04)}
+.lead:hover .hd,.side-item:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
+@media (max-width:760px){
+  .front-head .hd{font-size:32px}
+  .side-item{grid-template-columns:96px minmax(0,1fr)}
+  .side .hd{font-size:24px}
+}
+@media (min-width:1101px){.lead{grid-column:1 / span 5}.side{grid-column:6 / span 4}.rail{grid-column:10 / span 3}}
+.front{border-bottom:0}
+.sec{border-bottom:0}
+/* Studio Black bands */
+.sec.dark{background:var(--ink);color:var(--paper);border-bottom:0;padding:56px 0}
+.dark .hd,.dark a{color:var(--paper)}
+.dark .dek,.dark .ep-sub,.dark .ep-date{color:#B5AFA6}
+.dark .strip{border-top-color:rgba(243,240,234,.5)}
+.dark .strip-btn{border-color:var(--paper);color:var(--paper)}
+.dark .strip-btn:hover{background:var(--paper);color:var(--ink)}
+.dark .strip-btn:disabled{color:#6E6862;border-color:#3A3631;background:transparent}
+.dark .strip-all .pic{background:var(--paper);color:var(--ink)}
+.dark .strip-all span{color:var(--ink)}
+.dark .sessions .pic,.dark .strip-track .pic{background:#1A1A1A}
+.dark .eps{border-top-color:rgba(243,240,234,.5)}
+.dark .ep{border-bottom-color:rgba(243,240,234,.16)}
+.dark .partners{background:#1A1A1A}
+.dark .partners .hd,.dark .partners a{color:var(--paper)}
+.dark .sessions a:hover .hd,.dark .strip-track a:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
+.sessions img,.strip-track img{transition:transform .5s var(--ease-smooth-out)}
+.sessions a:hover img,.strip-track a:hover img{transform:scale(1.04)}
+.dark :focus-visible{outline-color:var(--blue)}
+/* Apply band on warm paper between the two dark bands */
+.apply{background:var(--paper-2);color:var(--ink)}
+.apply .hd{color:var(--ink)}
+.apply-body p{color:var(--ink-2)}
+.apply .btn{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.apply .btn:hover{background:#2A2622}
+@media (prefers-reduced-motion:reduce){.side-pic img,.lead-pic img,.sessions img,.strip-track img{transition:none}.lead:hover .lead-pic img,.side-item:hover .side-pic img,.sessions a:hover img,.strip-track a:hover img{transform:none}}
+
 /* Wide screens: the page grows to 1360px; laptops and phones are unchanged */
 @media (min-width:1500px){:root{--wrap:1360px}}
 /* Motion: transitions.dev tokens and recipes (button press, sliding filter, error shake, success check, skeleton reveal) */
@@ -522,30 +573,40 @@ main p{max-width:70ch}
 <div class="wrap">
 
 <section class="front" aria-label="Latest">
+  <div class="front-head"><p class="hd">Latest</p><a href="/news" class="lk">All stories</a></div>
   <a href="/the-last-revel" class="lead tile">
     <div class="lead-pic">
       <img src="https://i.ytimg.com/vi/QTm2HpJ9uwA/maxresdefault.jpg" alt="The Last Revel performing Dovetail Cabin live at CDF Music Group" width="1280" height="720" fetchpriority="high">
     </div>
+    <div class="kicker">Session and interview</div>
     <h1 class="hd">The Last Revel and the road back</h1>
     <p class="dek">Burnout split the band. A phone call brought them home. Then the Ryman and the Opry in the same month.</p>
-    <div class="kicker">Session and interview</div>
   </a>
 
   <div class="side">
-    <a href="/cloe-hubbard">
-      <h2 class="hd">Cloē Hubbard on fourteen million views</h2>
-      <p class="dek">A trial reel, a flight to Argentina, and proving she is human.</p>
-      <div class="kicker">Interview</div>
+    <a href="/cloe-hubbard" class="side-item">
+      <div class="side-pic"><img src="/cloe-hubbard.webp" alt="Cloē Hubbard at CDF Music Group" width="900" height="1600" loading="lazy" style="object-position:center 30%"></div>
+      <div class="side-txt">
+        <div class="kicker">Interview</div>
+        <h2 class="hd">Cloē Hubbard on fourteen million views</h2>
+        <p class="dek">A trial reel, a flight to Argentina, and proving she is human.</p>
+      </div>
     </a>
-    <a href="/river-shook">
-      <h2 class="hd">River Shook blew up the band to start over</h2>
-      <p class="dek">A decade with the Disarmers, then going solo on purpose.</p>
-      <div class="kicker">Interview</div>
+    <a href="/river-shook" class="side-item">
+      <div class="side-pic"><img src="/river-shook.webp" alt="River Shook at CDF Music Group" width="900" height="1600" loading="lazy" style="object-position:center 22%"></div>
+      <div class="side-txt">
+        <div class="kicker">Interview</div>
+        <h2 class="hd">River Shook blew up the band to start over</h2>
+        <p class="dek">A decade with the Disarmers, then going solo on purpose.</p>
+      </div>
     </a>
-    <a href="/36-hour-band">
-      <h2 class="hd">The day before Kauffman Stadium</h2>
-      <p class="dek">Jelly Roll&#8217;s 36 Hour Band at Nighthawk in Kansas City.</p>
-      <div class="kicker">On location</div>
+    <a href="/36-hour-band" class="side-item">
+      <div class="side-pic"><img src="/36-hour-band.webp" alt="The 36 Hour Band at CDF Music Group" width="900" height="1600" loading="lazy" style="object-position:center 62%"></div>
+      <div class="side-txt">
+        <div class="kicker">On location</div>
+        <h2 class="hd">The day before Kauffman Stadium</h2>
+        <p class="dek">Jelly Roll&#8217;s 36 Hour Band at Nighthawk in Kansas City.</p>
+      </div>
     </a>
   </div>
 
@@ -570,7 +631,8 @@ main p{max-width:70ch}
   </aside>
 </section>
 
-<section class="sec" aria-labelledby="sessions-title">
+</div>
+<section class="sec dark" aria-labelledby="sessions-title"><div class="wrap">
   <div class="sec-head">
     <h2 class="hd" id="sessions-title">Sessions</h2>
     <a href="/sessions" class="lk" style="font-weight:600">Every session</a>
@@ -709,9 +771,8 @@ main p{max-width:70ch}
       <a href="/sessions" class="tile strip-all"><div class="pic"><span>Every session</span></div></a>
     </div>
   </div>
-</section>
+</div></section>
 
-</div>
 
 <section class="apply" aria-labelledby="apply-title">
   <div class="wrap">
@@ -761,7 +822,8 @@ main p{max-width:70ch}
   </div>
 </section>
 
-<section class="sec" aria-labelledby="listen-title">
+</div>
+<section class="sec dark" aria-labelledby="listen-title"><div class="wrap">
   <div class="listen-grid">
     <div class="listen">
       <div class="sec-head">
@@ -795,11 +857,8 @@ main p{max-width:70ch}
       <a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" class="lk" style="font-weight:600;display:inline-block;margin-top:12px" target="_blank" rel="noopener">Follow on Spotify</a>
     </div>
   </div>
-</section>
+</div></section>
 
-
-
-</div>
 
 </main>
 
