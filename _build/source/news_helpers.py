@@ -38,6 +38,7 @@ css='''
 .when .tag{display:inline-block;margin-top:10px;font-size:13px;font-weight:600;color:var(--ink-2);line-height:1.25}
 .when .tag.cdf{color:var(--ink);box-shadow:inset 0 -2px 0 var(--blue)}
 .go{display:inline-block;margin-top:10px;font-weight:600;font-size:15px}
+.go+.go{margin-left:20px}
 .thumb{aspect-ratio:4 / 5;background:var(--studio);overflow:hidden;align-self:start}
 .thumb img{width:100%;height:100%;object-fit:cover;object-position:center top}
 .thumb.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;background:transparent;aspect-ratio:auto}
@@ -84,12 +85,14 @@ fstart=home.index('<footer>'); fend=home.index('</footer>')+len('</footer>')
 footer=home[fstart:fend].replace('href="#news"','href="news"').replace('href="#gear"','href="/#gear"').replace('href="#voices"','href="/#voices"')
 scripts=home[home.index('<script>\n// MOBILE MENU'):]
 
-def entry(kind,when,sub,tag,title,dek,link=None,linktext=None,pic=None,confirm=False,ext=False):
+def entry(kind,when,sub,tag,title,dek,link=None,linktext=None,pic=None,confirm=False,ext=False,more=None):
     cls='entry' if pic else 'entry nopic'
     t=f'<span class="tag{" cdf" if kind=="cdf" else ""}">{tag}</span>'
     c='<span class="confirm">Date to confirm</span>' if confirm else ''
     tgt=' target="_blank" rel="noopener"' if ext else ''
     go=f'<a href="{link}" class="go lk"{tgt}>{linktext}</a>' if link else ''
+    for h,lt2 in (more or []):
+        go+=f'<a href="{h}" class="go lk"'+(' target="_blank" rel="noopener"' if h.startswith('http') else '')+f'>{lt2}</a>'
     p=f'<div class="thumb{" pair" if isinstance(pic,list) else ""}">'+(''.join(f'<img src="{x}" alt="{a}" loading="lazy">' for x,a in pic) if isinstance(pic,list) else f'<img src="{pic[0]}" alt="{pic[1]}" loading="lazy">')+'</div>' if pic else ''
     return f'''      <article class="{cls}" data-kind="{kind}">
         <div class="when">{when}<span>{sub}</span>{t}</div>

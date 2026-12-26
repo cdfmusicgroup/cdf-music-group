@@ -262,6 +262,7 @@ E = [  # (month, year, day, kind, tag, title, dek, link, linktext)
 # Entries added through the inbox (data/news.json), then everything newest first
 import json as _json, datetime as _dt
 ART_PIC = {}  # artist news: (link, day) -> artist page slug, for the photo
+MORE = {}  # optional second link: (link, day) -> [(link2, linktext2)]
 _nf = os.path.join(BUILD, 'data', 'news.json')
 if os.path.exists(_nf):
     for _n in _json.load(open(_nf)):
@@ -271,6 +272,8 @@ if os.path.exists(_nf):
                   _e(_n['title']), _e(_n.get('dek', '')), _n.get('link'), _e(_n.get('linktext', 'Watch the session'))))
         if _n.get('artist'):
             ART_PIC[(_n.get('link'), f"{_d.strftime('%b')} {_d.day}")] = _n['artist']
+        if _n.get('link2'):
+            MORE[(_n.get('link'), f"{_d.strftime('%b')} {_d.day}")] = [(_n['link2'], _e(_n.get('linktext2', 'More')))]
 _wf = os.path.join(BUILD, 'data', 'weekly.json')
 if os.path.exists(_wf):
     for _w in _json.load(open(_wf)):
@@ -311,7 +314,7 @@ for e in E:
         elif link and os.path.exists(f'{R}/{link}.webp'):
             nm = re.sub(r'<[^>]+>', '', title)
             pic = (f'{link}.webp', html.unescape(re.split(r'\s(?:on|play|plays|take|brings|bring|builds|sits|rolls|stops|are)\s', nm)[0]))
-        months[key] += entry(kind, day, e[1], tag, title, dek, link, lt, pic, ext=ext)
+        months[key] += entry(kind, day, e[1], tag, title, dek, link, lt, pic, ext=ext, more=MORE.get((link, day)))
 timeline = ''.join(month(m, y, body, 0) for (m, y), body in months.items())
 NEWS_FOCAL = {'cloe-hubbard': '30%', 'the-last-revel-2': '22%', 'the-last-revel': '20%', '36-hour-band': '68%', 'alborn': '30%', 'river-glen': '18%', 'simon-cropp': '18%', 'river-shook': '28%',
               'little-victory': '14%', 'little-victory-2': '22%'}
