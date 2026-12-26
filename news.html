@@ -230,6 +230,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .filters{grid-column:8 / span 5;justify-self:end}
 @media (max-width:900px){.page-head .hd,.page-head p,.filters{grid-column:1 / -1;justify-self:start}}
 
+[data-show="cdf"] .entry[data-kind="artist"],[data-show="music"] .entry[data-kind="artist"],[data-show="artist"] .entry:not([data-kind="artist"]){display:none}
+[data-show="artist"] .month:not(:has(.entry[data-kind="artist"])),[data-show="artist"] .needs{display:none}
+
 /* Wide screens: the page grows to 1360px; laptops and phones are unchanged */
 @media (min-width:1500px){:root{--wrap:1360px}}
 /* Motion: transitions.dev tokens and recipes (button press, sliding filter, error shake, success check, skeleton reveal) */
