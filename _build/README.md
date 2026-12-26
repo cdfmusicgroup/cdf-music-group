@@ -45,3 +45,16 @@ Claude reads the package, updates or creates the artist page, adds the video to 
 - Home page "This week" links: the `<div class="alsonew" id="news">` block in `_build/source/home-template.html`.
 - Home page gear cards: the three `<a class="gear-card">` in the same file.
 - Then run `python3 _build/build_all.py`.
+
+## Artist news
+
+Artists send releases, tour dates and press to news@cdfmusicgroup.com. The Monday news task turns the past week's mail into entries in `_build/data/news.json`:
+
+```json
+{"date": "YYYY-MM-DD", "kind": "artist", "tag": "Artist news",
+ "title": "Headline in our own words", "dek": "One sentence.",
+ "link": "https://the artist's own release or tour page, or a CDF page slug",
+ "linktext": "Listen now", "artist": "river-shook"}
+```
+
+`artist` is the CDF page slug; when that artist has a photo, the entry shows it. An outside `link` opens in a new tab. The News page shows an Artists filter as soon as one artist entry exists.

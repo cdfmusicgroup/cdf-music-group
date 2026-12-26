@@ -260,6 +260,7 @@ E = [  # (month, year, day, kind, tag, title, dek, link, linktext)
 ]
 # Entries added through the inbox (data/news.json), then everything newest first
 import json as _json, datetime as _dt
+ART_PIC = {}  # artist news: (link, day) -> artist page slug, for the photo
 _nf = os.path.join(BUILD, 'data', 'news.json')
 if os.path.exists(_nf):
     for _n in _json.load(open(_nf)):
@@ -267,6 +268,8 @@ if os.path.exists(_nf):
         _e = lambda t: html.escape(t, quote=False).replace("'", '&#8217;')
         E.append((_d.strftime('%B'), str(_d.year), f"{_d.strftime('%b')} {_d.day}", _n.get('kind', 'cdf'), _n.get('tag', 'Session'),
                   _e(_n['title']), _e(_n.get('dek', '')), _n.get('link'), _e(_n.get('linktext', 'Watch the session'))))
+        if _n.get('artist'):
+            ART_PIC[(_n.get('link'), f"{_d.strftime('%b')} {_d.day}")] = _n['artist']
 _wf = os.path.join(BUILD, 'data', 'weekly.json')
 if os.path.exists(_wf):
     for _w in _json.load(open(_wf)):
@@ -293,21 +296,28 @@ for e in E:
         OVERRIDE = {('little-victory', 'Nov 4'): ('little-victory-2.webp', 'Erica of Little Victory'),
                     ('the-last-revel', 'Sep 14'): ('the-last-revel-2.webp', 'The Last Revel on banjo'),
                     ('little-victory', 'Nov 12'): ('little-victory.webp', 'Vince of Little Victory')}
+        ext = bool(link and link.startswith('http'))
+        _ap = ART_PIC.get((link, day))
         if (link, day) in OVERRIDE:
             pic = OVERRIDE[(link, day)]
+        elif _ap and os.path.exists(f'{PH}/{_ap}.webp'):
+            _pg = open(f'{PH}/{_ap}.html').read() if os.path.exists(f'{PH}/{_ap}.html') else ''
+            _m = re.search(r'<h1[^>]*>(.*?)</h1>', _pg, re.S)
+            pic = (f'{_ap}.webp', html.unescape(re.sub(r'<[^>]+>', '', _m.group(1)).strip()) if _m else _ap.replace('-', ' ').title())
         elif link and os.path.exists(f'{PH}/{link}.webp'):
             nm = re.sub(r'<[^>]+>', '', title)
             pic = (f'{link}.webp', html.unescape(re.split(r'\s(?:on|play|plays|take|brings|bring|builds|sits|rolls|stops|are)\s', nm)[0]))
         elif link and os.path.exists(f'{R}/{link}.webp'):
             nm = re.sub(r'<[^>]+>', '', title)
             pic = (f'{link}.webp', html.unescape(re.split(r'\s(?:on|play|plays|take|brings|bring|builds|sits|rolls|stops|are)\s', nm)[0]))
-        months[key] += entry(kind, day, '2026', tag, title, dek, link, lt, pic)
+        months[key] += entry(kind, day, e[1], tag, title, dek, link, lt, pic, ext=ext)
 timeline = ''.join(month(m, y, body, 0) for (m, y), body in months.items())
 NEWS_FOCAL = {'cloe-hubbard': '30%', 'the-last-revel-2': '22%', 'the-last-revel': '20%', '36-hour-band': '68%', 'alborn': '30%', 'river-glen': '18%', 'simon-cropp': '18%', 'river-shook': '28%',
               'little-victory': '14%', 'little-victory-2': '22%'}
 for k, v in NEWS_FOCAL.items():
     timeline = timeline.replace(f'<img src="{k}.webp"', f'<img style="object-position:center {v}" src="{k}.webp"')
 
+_artist_btn = '\n      <button type="button" aria-pressed="false" data-f="artist">Artists</button>' if 'data-kind="artist"' in timeline else ''
 news_main = f'''<div class="wrap" data-show="all" id="timeline">
   <div class="page-head">
     <h1 class="hd">News</h1>
@@ -315,7 +325,7 @@ news_main = f'''<div class="wrap" data-show="all" id="timeline">
     <div class="filters" role="group" aria-label="Show">
       <button type="button" aria-pressed="true" data-f="all">All</button>
       <button type="button" aria-pressed="false" data-f="cdf">From CDF</button>
-      <button type="button" aria-pressed="false" data-f="music">Music news</button>
+      <button type="button" aria-pressed="false" data-f="music">Music news</button>{_artist_btn}
     </div>
   </div>
   <!-- NEWS TIMELINE: newest month first. Each entry is an <article class="entry"> with data-kind="cdf" (our news) or "music" (weekly roundup). -->
@@ -363,6 +373,10 @@ news_css += '''
 .page-head p{grid-column:1 / span 6;margin:0}
 .filters{grid-column:8 / span 5;justify-self:end}
 @media (max-width:900px){.page-head .hd,.page-head p,.filters{grid-column:1 / -1;justify-self:start}}
+'''
+news_css += '''
+[data-show="cdf"] .entry[data-kind="artist"],[data-show="music"] .entry[data-kind="artist"],[data-show="artist"] .entry:not([data-kind="artist"]){display:none}
+[data-show="artist"] .month:not(:has(.entry[data-kind="artist"])),[data-show="artist"] .needs{display:none}
 '''
 _np = chrome.page(news_meta, news_main, active='news', css=news_css, extra_scripts=filt).replace('src="/simon-cropp.webp" alt="Simon Cropp"', 'src="/simon-cropp.webp" alt="Simon Cropp and Marques Morel"')
 open(f'{OUT}/news.html', 'w').write(_np)
