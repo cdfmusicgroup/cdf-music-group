@@ -299,6 +299,11 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px}
 .radio{display:flex;gap:18px;flex-wrap:wrap}
 .radio label{display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer}
 .radio input{width:18px;height:18px;accent-color:var(--ink)}
+.success p a{color:var(--ink)}
+.success .follow-btn{display:inline-block;width:auto;padding:13px 22px;margin-top:6px;color:var(--paper)}
+.radio-stack{flex-direction:column;gap:10px}
+.kind{margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
+.hint{font-size:14px;color:var(--ink-2);margin:6px 0 0}
 .formbox .btn{width:100%;padding:14px 0;text-align:center}
 .form-msg{font-size:15px;font-weight:600;margin-top:10px}
 .form-msg:empty{display:none}
@@ -312,14 +317,14 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px}
     body = f'''<div class="wrap">
   <div class="page-head">
     <h1 class="hd">Apply for a session</h1>
-    <p>CDF features original artists only. If you write and perform your own music and want a platform that treats your work seriously, we want to hear from you.</p>
+    <p>CDF features original artists only. If you write and perform your own music and want a platform that treats your work seriously, we want to hear from you. Have a song for our Spotify playlist? Pick the playlist option in the form. It&#8217;s free.</p>
   </div>
   <div class="apply-grid">
     <div class="apply-info">
       <div class="block" style="border-top:none;padding-top:0">
         <h2>What to know</h2>
         <p>CDF Music Group features original artists only. No cover artists, no tribute acts. If your set mixes originals and covers we are still interested, but the session itself focuses on your original material.</p>
-        <p>Sessions are filmed in our studio in rural northwest Illinois. Remote interviews are available for artists who can&#8217;t make the trip. Both get the same production care and distribution.</p>
+        <p>Sessions are filmed in our studio in Illinois. Remote interviews are available for artists who can&#8217;t make the trip. Both get the same production care and distribution.</p>
       </div>
       <div class="block"><h2>What we look for</h2><ol class="rules">{rl}</ol></div>
       <div class="block"><h2>How it works</h2>{fp}</div>
@@ -328,6 +333,11 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px}
       <div class="formbox">
         <form id="artistForm" novalidate>
           <h2 class="hd">Tell us about your music</h2>
+          <fieldset class="kind">
+            <legend>What are you applying for? <span class="req">(pick one or both)</span></legend>
+            <div class="radio radio-stack"><label><input type="checkbox" name="applyKind" value="session" checked> A session or interview</label><label><input type="checkbox" name="applyKind" value="playlist"> A song for our Spotify playlist</label></div>
+          </fieldset>
+          <div class="f" id="songField" hidden><label class="field-label" for="songLink">Spotify link to your song <span class="req">(required)</span></label><input class="field" id="songLink" type="url" placeholder="https://open.spotify.com/track/..."><p class="hint">Original songs only. If it fits the CDF Artist Spotlight, we add it and let you know.</p></div>
           <div class="f"><label class="field-label" for="artistName">Artist name <span class="req">(required)</span></label><input class="field" id="artistName" type="text" placeholder="Your name or band name" autocomplete="name" required></div>
           <div class="f"><label class="field-label" for="socialLink">Social media link <span class="req">(required)</span></label><input class="field" id="socialLink" type="text" placeholder="Instagram, Linktree, website" required></div>
           <div class="f-row">
@@ -364,6 +374,22 @@ const artistFormMsg = document.getElementById('artistFormMsg');
 const artistFormSuccess = document.getElementById('artistFormSuccess');
 const APP_PORTAL_ID = '245925121';
 const APP_FORM_GUID = '98f6ae2f-5ad2-4c93-aee5-06a4b2504c0f';
+const songField = document.getElementById('songField');
+const songLink = document.getElementById('songLink');
+function wants(v) { const el = document.querySelector('input[name="applyKind"][value="' + v + '"]'); return !!(el && el.checked); }
+function syncKind() {
+  const pl = wants('playlist'), se = wants('session');
+  songField.hidden = !pl;
+  songLink.required = pl;
+  artistSubmitBtn.textContent = pl && !se ? 'Submit my song' : 'Submit application';
+}
+document.querySelectorAll('input[name="applyKind"]').forEach(r => r.addEventListener('change', syncKind));
+if (location.hash === '#playlist') {
+  document.querySelector('input[name="applyKind"][value="session"]').checked = false;
+  document.querySelector('input[name="applyKind"][value="playlist"]').checked = true;
+  syncKind();
+  requestAnimationFrame(() => artistForm.scrollIntoView({ block: 'start' }));
+}
 function getHubspotCookie() {
   const match = document.cookie.match(/hubspotutk=([^;]+)/);
   return match ? match[1] : undefined;
@@ -377,9 +403,16 @@ artistForm.addEventListener('submit', async (e) => {
   const email = document.getElementById('artistEmail').value.trim();
   const mediaLink = document.getElementById('mediaLink').value.trim();
   const newsletterOptIn = document.querySelector('input[name="newsletterOptIn"]:checked');
-  if (!artistName || !socialLink || !city || !state || !email || !newsletterOptIn) {
+  const isPlaylist = wants('playlist'), isSession = wants('session');
+  const song = songLink.value.trim();
+  if (!isPlaylist && !isSession) {
+    artistFormMsg.textContent = 'Pick a session, the playlist, or both.';
+    cdfShake(artistForm.querySelector('.kind'));
+    return;
+  }
+  if (!artistName || !socialLink || !city || !state || !email || !newsletterOptIn || (isPlaylist && !song)) {
     artistFormMsg.textContent = 'Please fill out all required fields.';
-    ['artistName', 'socialLink', 'artistCity', 'artistState', 'artistEmail'].forEach(id => {
+    ['artistName', 'socialLink', 'artistCity', 'artistState', 'artistEmail'].concat(isPlaylist ? ['songLink'] : []).forEach(id => {
       const el = document.getElementById(id);
       if (!el.value.trim()) cdfShake(el);
     });
@@ -393,7 +426,7 @@ artistForm.addEventListener('submit', async (e) => {
   artistFormMsg.textContent = '';
   const fields = [
     { name: 'artist_name', value: artistName },
-    { name: 'social_media_links', value: mediaLink ? `${socialLink} | Media: ${mediaLink}` : socialLink },
+    { name: 'social_media_links', value: (isPlaylist ? `${isSession ? 'SESSION + ' : ''}PLAYLIST SUBMISSION | Song: ${song} | ` : '') + (mediaLink ? `${socialLink} | Media: ${mediaLink}` : socialLink) },
     { name: 'city', value: city },
     { name: 'state', value: state },
     { name: 'email', value: email },
@@ -410,6 +443,10 @@ artistForm.addEventListener('submit', async (e) => {
     const responseData = await response.json().catch(() => null);
     if (response.ok) {
       artistForm.style.display = 'none';
+      if (isPlaylist) {
+        artistFormSuccess.querySelector('h3').textContent = isSession ? 'Application and song received' : 'Song received';
+        artistFormSuccess.querySelector('p').innerHTML = (isSession ? 'Thanks for applying. We review every submission and will be in touch if it&#8217;s a fit. ' : '') + 'We listen to every song, and if it fits the playlist we will add it and let you know. Follow the playlist to see it when it lands.</p><p><a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" target="_blank" rel="noopener" class="btn btn-ink follow-btn">Follow the playlist on Spotify</a>';
+      }
       artistFormSuccess.style.display = 'block';
       const h = artistFormSuccess.querySelector('h3');
       if (h) { const t = h.textContent; cdfCheck(h, t); }
@@ -419,18 +456,21 @@ artistForm.addEventListener('submit', async (e) => {
       artistSubmitBtn.disabled = false;
       cdfLoading(artistSubmitBtn, false);
       cdfLoading(artistSubmitBtn, false);
-    artistSubmitBtn.textContent = 'Submit application';
+    syncKind();
     }
   } catch (err) {
     artistFormMsg.textContent = 'Something went wrong. Please check your connection and try again, or email us at info@cdfmusicgroup.com.';
     artistSubmitBtn.disabled = false;
     cdfLoading(artistSubmitBtn, false);
-    artistSubmitBtn.textContent = 'Submit application';
+    syncKind();
   }
 });
 </script>
 '''
-    write('submit', chrome.page(meta_of('submit', s), body, active='', css=css, apply=False, extra_scripts=script))
+    page = chrome.page(meta_of('submit', s), body, active='', css=css, apply=False, extra_scripts=script)
+    for a, z in (('in rural NW Illinois', 'in Illinois'), ('in rural northwest Illinois', 'in Illinois'), ('rural NW Illinois', 'Illinois')):
+        page = page.replace(a, z)
+    write('submit', page)
 
 
 # ---------------------------------------------------------------- CONTACT
