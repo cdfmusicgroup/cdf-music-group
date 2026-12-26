@@ -300,6 +300,7 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px}
 .radio label{display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer}
 .radio input{width:18px;height:18px;accent-color:var(--ink)}
 .success p a{color:var(--ink)}
+.success .follow-btn{display:inline-block;width:auto;padding:13px 22px;margin-top:6px;color:var(--paper)}
 .radio-stack{flex-direction:column;gap:10px}
 .kind{margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
 .hint{font-size:14px;color:var(--ink-2);margin:6px 0 0}
@@ -444,7 +445,7 @@ artistForm.addEventListener('submit', async (e) => {
       artistForm.style.display = 'none';
       if (isPlaylist) {
         artistFormSuccess.querySelector('h3').textContent = isSession ? 'Application and song received' : 'Song received';
-        artistFormSuccess.querySelector('p').innerHTML = (isSession ? 'Thanks for applying. We review every submission and will be in touch if it&#8217;s a fit. ' : '') + 'We listen to every song, and if it fits the playlist we will add it and let you know. Follow <a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" target="_blank" rel="noopener" class="lk" style="font-weight:600">the CDF Artist Spotlight</a> to see it when it lands.';
+        artistFormSuccess.querySelector('p').innerHTML = (isSession ? 'Thanks for applying. We review every submission and will be in touch if it&#8217;s a fit. ' : '') + 'We listen to every song, and if it fits the playlist we will add it and let you know. Follow the playlist to see it when it lands.</p><p><a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" target="_blank" rel="noopener" class="btn btn-ink follow-btn">Follow the playlist on Spotify</a>';
       }
       artistFormSuccess.style.display = 'block';
       const h = artistFormSuccess.querySelector('h3');
