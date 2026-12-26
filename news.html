@@ -383,12 +383,22 @@ main p{max-width:70ch}
       <button type="button" aria-pressed="true" data-f="all">All</button>
       <button type="button" aria-pressed="false" data-f="cdf">From CDF</button>
       <button type="button" aria-pressed="false" data-f="music">Music news</button>
+      <button type="button" aria-pressed="false" data-f="artist">Artists</button>
     </div>
   </div>
   <!-- NEWS TIMELINE: newest month first. Each entry is an <article class="entry"> with data-kind="cdf" (our news) or "music" (weekly roundup). -->
   <section class="month" aria-label="December 2026">
     <div class="month-label"><h2 class="hd">December</h2><small>2026</small></div>
     <div class="entries">
+      <article class="entry" data-kind="artist">
+        <div class="when">Dec 26<span>2026</span><span class="tag">Artist news</span></div>
+        <div class="body">
+          <h3 class="hd">Ivy Ford opens for Buddy Guy at Legends on January 17</h3>
+          <p class="dek">Her 2015 Legends debut opening for Buddy kicked off her Chicago career, and now she is back for his annual residency.</p>
+          <a href="/ivy-ford" class="go lk">See Ivy Ford&#8217;s sessions</a>
+        </div>
+        <div class="thumb"><img src="/ivy-ford.webp" alt="Ivy Ford" loading="lazy"></div>
+      </article>
       <article class="entry" data-kind="cdf">
         <div class="when">Dec 24<span>2026</span><span class="tag cdf">Session</span></div>
         <div class="body">
