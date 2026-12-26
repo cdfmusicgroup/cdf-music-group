@@ -36,6 +36,7 @@ main = main[:p0] + '''    <!-- PLAYLIST: CDF Artist Spotlight on Spotify -->
       <p class="dek" style="margin-bottom:14px">Our playlist on Spotify. 100 songs.</p>
       <iframe src="https://open.spotify.com/embed/playlist/21sRomHSpO3g29gHMU2M6K?utm_source=generator&amp;theme=0" title="CDF Artist Spotlight playlist on Spotify" width="100%" height="352" style="border:0;border-radius:0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
       <a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" class="lk" style="font-weight:600;display:inline-block;margin-top:12px" target="_blank" rel="noopener">Follow on Spotify</a>
+      <a href="/submit#playlist" class="lk" style="font-weight:600;display:inline-block;margin:12px 0 0 20px">Submit a song</a>
     </div>
 ''' + main[p1:]
 home_css += ''
