@@ -214,6 +214,7 @@ legend{font-size:14px;font-weight:600;margin-bottom:6px}
 .radio{display:flex;gap:18px;flex-wrap:wrap}
 .radio label{display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer}
 .radio input{width:18px;height:18px;accent-color:var(--ink)}
+.success p a{color:var(--ink)}
 .radio-stack{flex-direction:column;gap:10px}
 .kind{margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid var(--rule)}
 .hint{font-size:14px;color:var(--ink-2);margin:6px 0 0}
@@ -387,8 +388,8 @@ main p{max-width:70ch}
         <form id="artistForm" novalidate>
           <h2 class="hd">Tell us about your music</h2>
           <fieldset class="kind">
-            <legend>What are you applying for?</legend>
-            <div class="radio radio-stack"><label><input type="radio" name="applyKind" value="session" checked> A session or interview</label><label><input type="radio" name="applyKind" value="playlist"> A song for our Spotify playlist</label></div>
+            <legend>What are you applying for? <span class="req">(pick one or both)</span></legend>
+            <div class="radio radio-stack"><label><input type="checkbox" name="applyKind" value="session" checked> A session or interview</label><label><input type="checkbox" name="applyKind" value="playlist"> A song for our Spotify playlist</label></div>
           </fieldset>
           <div class="f" id="songField" hidden><label class="field-label" for="songLink">Spotify link to your song <span class="req">(required)</span></label><input class="field" id="songLink" type="url" placeholder="https://open.spotify.com/track/..."><p class="hint">Original songs only. If it fits the CDF Artist Spotlight, we add it and let you know.</p></div>
           <div class="f"><label class="field-label" for="artistName">Artist name <span class="req">(required)</span></label><input class="field" id="artistName" type="text" placeholder="Your name or band name" autocomplete="name" required></div>
@@ -480,15 +481,16 @@ const APP_PORTAL_ID = '245925121';
 const APP_FORM_GUID = '98f6ae2f-5ad2-4c93-aee5-06a4b2504c0f';
 const songField = document.getElementById('songField');
 const songLink = document.getElementById('songLink');
-function applyKind() { const k = document.querySelector('input[name="applyKind"]:checked'); return k ? k.value : 'session'; }
+function wants(v) { const el = document.querySelector('input[name="applyKind"][value="' + v + '"]'); return !!(el && el.checked); }
 function syncKind() {
-  const pl = applyKind() === 'playlist';
+  const pl = wants('playlist'), se = wants('session');
   songField.hidden = !pl;
   songLink.required = pl;
-  artistSubmitBtn.textContent = pl ? 'Submit my song' : 'Submit application';
+  artistSubmitBtn.textContent = pl && !se ? 'Submit my song' : 'Submit application';
 }
 document.querySelectorAll('input[name="applyKind"]').forEach(r => r.addEventListener('change', syncKind));
 if (location.hash === '#playlist') {
+  document.querySelector('input[name="applyKind"][value="session"]').checked = false;
   document.querySelector('input[name="applyKind"][value="playlist"]').checked = true;
   syncKind();
   requestAnimationFrame(() => artistForm.scrollIntoView({ block: 'start' }));
@@ -506,8 +508,13 @@ artistForm.addEventListener('submit', async (e) => {
   const email = document.getElementById('artistEmail').value.trim();
   const mediaLink = document.getElementById('mediaLink').value.trim();
   const newsletterOptIn = document.querySelector('input[name="newsletterOptIn"]:checked');
-  const isPlaylist = applyKind() === 'playlist';
+  const isPlaylist = wants('playlist'), isSession = wants('session');
   const song = songLink.value.trim();
+  if (!isPlaylist && !isSession) {
+    artistFormMsg.textContent = 'Pick a session, the playlist, or both.';
+    cdfShake(artistForm.querySelector('.kind'));
+    return;
+  }
   if (!artistName || !socialLink || !city || !state || !email || !newsletterOptIn || (isPlaylist && !song)) {
     artistFormMsg.textContent = 'Please fill out all required fields.';
     ['artistName', 'socialLink', 'artistCity', 'artistState', 'artistEmail'].concat(isPlaylist ? ['songLink'] : []).forEach(id => {
@@ -524,7 +531,7 @@ artistForm.addEventListener('submit', async (e) => {
   artistFormMsg.textContent = '';
   const fields = [
     { name: 'artist_name', value: artistName },
-    { name: 'social_media_links', value: (isPlaylist ? `PLAYLIST SUBMISSION | Song: ${song} | ` : '') + (mediaLink ? `${socialLink} | Media: ${mediaLink}` : socialLink) },
+    { name: 'social_media_links', value: (isPlaylist ? `${isSession ? 'SESSION + ' : ''}PLAYLIST SUBMISSION | Song: ${song} | ` : '') + (mediaLink ? `${socialLink} | Media: ${mediaLink}` : socialLink) },
     { name: 'city', value: city },
     { name: 'state', value: state },
     { name: 'email', value: email },
@@ -542,8 +549,8 @@ artistForm.addEventListener('submit', async (e) => {
     if (response.ok) {
       artistForm.style.display = 'none';
       if (isPlaylist) {
-        artistFormSuccess.querySelector('h3').textContent = 'Song received';
-        artistFormSuccess.querySelector('p').textContent = 'Thanks for sending it. We listen to every song, and if it fits the playlist we will add it and let you know.';
+        artistFormSuccess.querySelector('h3').textContent = isSession ? 'Application and song received' : 'Song received';
+        artistFormSuccess.querySelector('p').innerHTML = (isSession ? 'Thanks for applying. We review every submission and will be in touch if it&#8217;s a fit. ' : '') + 'We listen to every song, and if it fits the playlist we will add it and let you know. Follow <a href="https://open.spotify.com/playlist/21sRomHSpO3g29gHMU2M6K" target="_blank" rel="noopener" class="lk" style="font-weight:600">the CDF Artist Spotlight</a> to see it when it lands.';
       }
       artistFormSuccess.style.display = 'block';
       const h = artistFormSuccess.querySelector('h3');
