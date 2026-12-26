@@ -137,6 +137,65 @@ j1 = main.index('</a>', j0) + 4
 main = main[:j0] + main[j1:]
 main = main.replace('<!-- <a href="news" class="lk more">The full roundup</a> : turn on once a news page exists -->',
                     '<a href="/news" class="lk more">All news</a>')
+# Rhythm down the page: Sessions and Listen sit on Studio Black bands, the Apply band on warm paper
+_s0 = main.index('<section class="sec" aria-labelledby="sessions-title">')
+_s1 = main.index('</section>', main.index('<div class="strip">', _s0)) + len('</section>')
+_after = main[_s1:]
+assert _after.lstrip().startswith('</div>')
+_after = _after.lstrip()[len('</div>'):]
+main = main[:_s0] + '</div>\n<section class="sec tone" aria-labelledby="sessions-title"><div class="wrap">' + main[_s0 + len('<section class="sec" aria-labelledby="sessions-title">'):_s1 - len('</section>')] + '</div></section>\n' + _after
+_l0 = main.index('<section class="sec" aria-labelledby="listen-title">')
+_l1 = main.index('</section>', _l0) + len('</section>')
+_tail = main[_l1:]
+if _tail.lstrip().startswith('<footer>'):  # the template's own footer; the shared one replaces it
+    _tail = _tail[_tail.index('</footer>') + len('</footer>'):]
+assert _tail.lstrip().startswith('</div>')
+_tail = _tail.lstrip()[len('</div>'):]
+main = main[:_l0] + '</div>\n<section class="sec tone" aria-labelledby="listen-title"><div class="wrap">' + main[_l0 + len('<section class="sec" aria-labelledby="listen-title">'):_l1 - len('</section>')] + '</div></section>\n' + _tail
+home_css += """
+/* Latest: a section title, pictures on the side stories, labels above headlines */
+.front-head{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:12px;margin-bottom:-8px}
+.front-head .hd{font-size:38px;margin:0}
+.front-head .lk{font-weight:600}
+.front .kicker{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;font-weight:600;color:var(--ink)}
+.front .kicker::before{content:"";width:14px;height:3px;background:var(--blue);flex:none}
+.lead .kicker{margin-top:18px}
+.lead .hd{margin-top:0}
+.side-item{display:grid !important;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:start}
+.side-pic{aspect-ratio:4 / 5;overflow:hidden;background:var(--studio)}
+.side-pic img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s var(--ease-smooth-out)}
+.side .hd{font-size:26px}
+.side .dek{font-size:15px;margin-top:6px}
+.lead-pic img{transition:transform .6s var(--ease-smooth-out)}
+.lead:hover .lead-pic img,.side-item:hover .side-pic img{transform:scale(1.04)}
+.lead:hover .hd,.side-item:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
+@media (max-width:760px){
+  .front-head .hd{font-size:32px}
+  .side-item{grid-template-columns:96px minmax(0,1fr)}
+  .side .hd{font-size:24px}
+}
+@media (min-width:1101px){.lead{grid-column:1 / span 5}.side{grid-column:6 / span 4}.rail{grid-column:10 / span 3}}
+.front{border-bottom:0}
+.sec{border-bottom:0}
+.gear-card .kicker{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.gear-card .kicker::before{content:"";width:14px;height:3px;background:var(--blue);flex:none}
+/* Warm stone bands give the page rhythm without going black */
+.sec.tone{background:var(--paper-2);border-bottom:0;padding:56px 0}
+.tone .partners{background:var(--paper)}
+.tone .sessions a:hover .hd,.tone .strip-track a:hover .hd{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--blue)}
+.sessions img,.strip-track img{transition:transform .5s var(--ease-smooth-out)}
+.sessions a:hover img,.strip-track a:hover img{transform:scale(1.04)}
+/* Apply: a framed box on paper, not a filled band */
+.apply{background:var(--paper);color:var(--ink)}
+.apply .wrap{display:block;padding-top:56px;padding-bottom:56px}
+.apply-box{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:24px;align-items:end;border:2px solid var(--ink);padding:48px 44px}
+.apply .hd{color:var(--ink)}
+.apply-body p{color:var(--ink-2)}
+.apply .btn{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.apply .btn:hover{background:#2A2622}
+@media (max-width:900px){.apply .wrap{padding-top:40px;padding-bottom:40px}.apply-box{padding:32px 22px}}
+@media (prefers-reduced-motion:reduce){.side-pic img,.lead-pic img,.sessions img,.strip-track img{transition:none}.lead:hover .lead-pic img,.side-item:hover .side-pic img,.sessions a:hover img,.strip-track a:hover img{transform:none}}
+"""
 # root relative links and images so the page works at any path
 main = re.sub(r'href="(?!https?:|mailto:|#|/)([a-z0-9-]+)"', r'href="/\1"', main)
 main = re.sub(r'src="(?!https?:|/)([^"]+)"', r'src="/\1"', main)
